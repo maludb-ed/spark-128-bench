@@ -1,0 +1,2 @@
+task=gl-03 repo=maludb-os-gl model=flash-next thinking=off exit=0 seconds=1282
+hidden_exit=0 hidden_summary=25 passed, 0 failed

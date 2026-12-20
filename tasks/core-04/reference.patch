@@ -1,0 +1,144 @@
+diff --git a/app/features/applications/services.php b/app/features/applications/services.php
+index cd79251..1c5d4ef 100644
+--- a/app/features/applications/services.php
++++ b/app/features/applications/services.php
+@@ -16,6 +16,7 @@ const NOTIFY_TEXT_MAX = 480;              // the application's words; its name i
+ const NOTIFY_MEMBER_DAY = 30;             // texts a member a day, per application
+ const NOTIFY_APP_DAY = 2000;              // texts a day, per application
+ const NOTIFY_ATTEMPTS = 5;
++const NOTIFY_IDEMPOTENCY_KEY = '/\\A[A-Za-z0-9_.:-]{1,64}\\z/';   // db/198
+ const APP_READ_MAX_BYTES = 262144;        // an answer passed back is capped at 256 kB
+ 
+ // ---- K6 ----------------------------------------------------------------------------------------------------------
+@@ -38,7 +39,7 @@ function notify_endpoint(PDO $pdo): ?array
+  * invalid). The checks, in order: the sender exists, the text fits, the member holds the application, has a
+  * verified phone, has not opted out, and the limits.
+  */
+-function notify_sms_queue(PDO $pdo, array $app, int $memberId, string $text, ?string $reference): array
++function notify_sms_queue(PDO $pdo, array $app, int $memberId, string $text, ?string $reference, ?string $idempotencyKey = null): array
+ {
+     $text = trim(preg_replace('/\s+/u', ' ', $text));
+     if ($text === '' || mb_strlen($text) > NOTIFY_TEXT_MAX) {
+@@ -47,6 +48,17 @@ function notify_sms_queue(PDO $pdo, array $app, int $memberId, string $text, ?st
+     if ($reference !== null && ($reference === '' || mb_strlen($reference) > 120)) {
+         return [422, ['code' => 'invalid', 'message' => 'reference is at most 120 characters.']];
+     }
++    $body = $app['name'] . ': ' . $text;
++    if ($idempotencyKey !== null) {
++        if (preg_match(NOTIFY_IDEMPOTENCY_KEY, $idempotencyKey) !== 1) {
++            return [422, ['code' => 'invalid', 'message' => 'The idempotency key is 1 to 64 letters, digits, dots, colons, underscores or hyphens.']];
++        }
++        // db/198: a repeat of a key answers the notification it made, before any check that may have changed since.
++        $replay = notify_idempotent_replay($pdo, $app, $idempotencyKey, $memberId, $body);
++        if ($replay !== null) {
++            return $replay;
++        }
++    }
+     if (notify_endpoint($pdo) === null) {
+         return [503, ['code' => 'no_sender', 'message' => 'The business has no notification number yet — send it by email.']];
+     }
+@@ -76,15 +88,46 @@ function notify_sms_queue(PDO $pdo, array $app, int $memberId, string $text, ?st
+     if ($toMember >= NOTIFY_MEMBER_DAY || $total >= NOTIFY_APP_DAY) {
+         return [422, ['code' => 'rate_limited', 'message' => 'Too many texts in the last day — send it by email.']];
+     }
+-    $ins = $pdo->prepare('INSERT INTO application_notifications (application_id, member_id, body, reference)
+-                          VALUES (:a, :m, :b, :r) RETURNING id, created_at');
+-    $ins->execute(['a' => (int) $app['id'], 'm' => $memberId, 'b' => $app['name'] . ': ' . $text, 'r' => $reference]);
++    $ins = $pdo->prepare('INSERT INTO application_notifications (application_id, member_id, body, reference, idempotency_key)
++                          VALUES (:a, :m, :b, :r, :k) RETURNING id, created_at');
++    try {
++        $ins->execute(['a' => (int) $app['id'], 'm' => $memberId, 'b' => $body, 'r' => $reference, 'k' => $idempotencyKey]);
++    } catch (PDOException $e) {
++        // Two requests with one key at the same moment: the unique index let one in; this one answers that row.
++        $replay = $e->getCode() === '23505' && $idempotencyKey !== null ? notify_idempotent_replay($pdo, $app, $idempotencyKey, $memberId, $body) : null;
++        if ($replay === null) {
++            throw $e;
++        }
++        return $replay;
++    }
+     $row = $ins->fetch();
+     log_activity($pdo, 'application.notify', 'application', (int) $app['id'],
+         ['source' => 'application', 'after' => ['notification_id' => (int) $row['id'], 'member_id' => $memberId, 'channel' => 'sms', 'reference' => $reference]]);
+     return [202, ['notification' => ['id' => (int) $row['id'], 'status' => 'queued', 'created_at' => (string) $row['created_at']]]];
+ }
+ 
++/**
++ * db/198: what a request that repeats an idempotency key is answered — null when the application has not used the
++ * key, 200 with the notification it made (as it is now) and `replayed`, 409 when the key was used for another
++ * member or another text. Nothing is queued, counted or logged.
++ */
++function notify_idempotent_replay(PDO $pdo, array $app, string $key, int $memberId, string $body): ?array
++{
++    $st = $pdo->prepare('SELECT id, member_id, body, created_at, sent_at, failed_at FROM application_notifications
++                          WHERE application_id = :a AND idempotency_key = :k');
++    $st->execute(['a' => (int) $app['id'], 'k' => $key]);
++    $n = $st->fetch();
++    if ($n === false) {
++        return null;
++    }
++    if ((int) $n['member_id'] !== $memberId || (string) $n['body'] !== $body) {
++        return [409, ['code' => 'idempotency_conflict', 'message' => 'That idempotency key was already used for a different text.']];
++    }
++    return [200, ['notification' => ['id' => (int) $n['id'],
++        'status' => $n['sent_at'] !== null ? 'sent' : ($n['failed_at'] !== null ? 'failed' : 'queued'),
++        'created_at' => (string) $n['created_at']], 'replayed' => true]];
++}
++
+ /** One queued text's state, for the application that sent it. */
+ function notify_status(PDO $pdo, array $app, int $id): ?array
+ {
+diff --git a/db/198_notify_idempotency.sql b/db/198_notify_idempotency.sql
+new file mode 100644
+index 0000000..d03b35d
+--- /dev/null
++++ b/db/198_notify_idempotency.sql
+@@ -0,0 +1,19 @@
++-- 198: an idempotency key on application texts (K6, docs/build-specs/kernel-app-services.md).
++--
++-- An application that retries POST /api/v1/notify/sms.php after a timeout must not text the member twice. The
++-- request may carry a key; the kernel remembers it with the notification and answers the same notification for
++-- the same key. The unique index is the guarantee when two retries race. Additive.
++-- Run as postgres:
++--   sudo -u postgres psql -v ON_ERROR_STOP=1 -d maludb_os -f db/198_notify_idempotency.sql
++
++BEGIN;
++
++ALTER TABLE application_notifications
++    ADD COLUMN idempotency_key text
++        CHECK (idempotency_key IS NULL OR idempotency_key ~ '^[A-Za-z0-9_.:-]{1,64}$');
++COMMENT ON COLUMN application_notifications.idempotency_key IS
++    'The key the application sent with the request (db/198); a repeat of it answers this row instead of queueing another. NULL = none.';
++CREATE UNIQUE INDEX application_notifications_idempotency ON application_notifications (application_id, idempotency_key)
++    WHERE idempotency_key IS NOT NULL;
++
++COMMIT;
+diff --git a/html/api/v1/notify/sms.php b/html/api/v1/notify/sms.php
+index e3b4cf6..4b885f5 100644
+--- a/html/api/v1/notify/sms.php
++++ b/html/api/v1/notify/sms.php
+@@ -4,7 +4,9 @@ declare(strict_types=1);
+ /**
+  * K6 — an application texts a member through the kernel (db/161; docs/build-specs/kernel-app-services.md).
+  *
+- *   POST /api/v1/notify/sms.php   {member_id, text, reference?}  → 202 {notification: {id, status: queued}}
++ *   POST /api/v1/notify/sms.php   {member_id, text, reference?, idempotency_key?}  → 202 {notification: {id, status: queued}}
++ *        with idempotency_key (or the Idempotency-Key header) again: 200 {notification, replayed: true}, nothing queued;
++ *        the key with another member or text: 409 idempotency_conflict (db/198)
+  *   GET  /api/v1/notify/sms.php?id=<notification>                 → {notification: {id, status, sent_at, error}}
+  *
+  * Bearer = the application's token (internal port). The kernel sends from the business's notification number to
+@@ -36,8 +38,13 @@ $memberId = (int) ($body['member_id'] ?? 0);
+ if ($memberId <= 0 || !is_string($body['text'] ?? null)) {
+     api_error('invalid', 'member_id and text are required.', 422);
+ }
++// db/198: the key that makes a retry safe — in the body, else the Idempotency-Key header.
++$key = $body['idempotency_key'] ?? ($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? null);
++if ($key !== null && !is_string($key)) {
++    api_error('invalid', 'idempotency_key is a string.', 422);
++}
+ [$status, $payload] = notify_sms_queue($pdo, $app, $memberId, (string) $body['text'],
+-    isset($body['reference']) ? (string) $body['reference'] : null);
++    isset($body['reference']) ? (string) $body['reference'] : null, $key);
+ if ($status >= 400) {
+     api_error($payload['code'], $payload['message'], $status);
+ }

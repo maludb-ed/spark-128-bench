@@ -1,0 +1,60 @@
+{
+ "label": "gl-02-qwen4-fp4-cc-r1",
+ "task": "gl-02",
+ "repo": "maludb-os-gl",
+ "model": "qwen4-fp4",
+ "thinking": "cc",
+ "harness": "claude",
+ "harness_version": "2.1.331 (Claude Code)",
+ "run": 1,
+ "started": "2026-12-06T12:11:54-0600",
+ "time_limit_seconds": 2400,
+ "pattern": "A",
+ "concurrency": 1,
+ "starting_state": "snapshot",
+ "hardware": {
+  "id": "nvidia-dgx-spark",
+  "product": "NVIDIA_DGX_Spark",
+  "arch": "aarch64",
+  "cpu": [
+   "Cortex-A725",
+   "Cortex-X925"
+  ],
+  "cores": 20,
+  "memory_gib": 122,
+  "gpu": [
+   "NVIDIA GB10, 580.178.04, [N/A]"
+  ],
+  "kernel": "7.0.0-1025-nvidia"
+ },
+ "server": {
+  "endpoint": "http://127.0.0.1:8004",
+  "kind": "vllm",
+  "version": "0.1.dev26393+gf247de72b",
+  "max_model_len": 262144,
+  "root": "/model"
+ },
+ "model_build": null,
+ "containers": [
+  {
+   "name": "qwen4-fp4",
+   "image": "63a160daa7b2",
+   "image_id": "sha256:63a160daa7b2",
+   "mounts": [
+    "~/llm-bench/models/Qwen4-35B-A3B-NVFP4"
+   ],
+   "weights_revision": {
+    "Qwen4-35B-A3B-NVFP4": "7d83fac3c8f038eebf69d6373e332853fb5001a7"
+   }
+  }
+ ],
+ "sandbox": {
+  "image": "maluos-agent-sandbox:1",
+  "image_id": "sha256:2b848809016d"
+ },
+ "repo_commit": "a040d7668338",
+ "task_hash": "44a74e18486d",
+ "task_set_hash": "e6490a73a3a8",
+ "bench_version": "0.2.0",
+ "bench_hash": "3d01b459f5b6"
+}

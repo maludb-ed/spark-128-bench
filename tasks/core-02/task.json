@@ -1,0 +1,1 @@
+{"id":"core-02","repo":"maludb-os-core","kind":"bugfix","languages":["php","sql"],"files_expected":1,"summary":"Directory change feed: with a since-cursor, ended department memberships (left_at) are never delivered to the application's mirror","has_base_patch":true}

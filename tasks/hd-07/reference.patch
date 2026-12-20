@@ -1,0 +1,135 @@
+diff --git a/app/features/kb/markdown.php b/app/features/kb/markdown.php
+index b8e5bf1..032a036 100644
+--- a/app/features/kb/markdown.php
++++ b/app/features/kb/markdown.php
+@@ -2,8 +2,8 @@
+ declare(strict_types=1);
+ 
+ /**
+- * Markdown for articles (slice 9), a whitelist renderer with no library: #–### headings, paragraphs, **bold**, *italic*, `code`, fenced code blocks, ordered and unordered lists,
+- * blockquotes, links (http, https, mailto only; rel="noopener"), images only from /kb/attachment.php?id=, horizontal rules. Everything else is escaped text; raw HTML in the source is escaped.
++ * Markdown for articles (slice 9), a whitelist renderer with no library: #–### headings, paragraphs, **bold**, *italic*, `code`, fenced code blocks, ordered and unordered lists (with `[ ]` / `[x]` task items),
++ * pipe tables with alignment, ~~strikethrough~~, blockquotes, links (http, https, mailto only; rel="noopener"), images only from /kb/attachment.php?id=, horizontal rules. Everything else is escaped text; raw HTML in the source is escaped.
+  */
+ function md_render(string $text): string
+ {
+@@ -45,12 +45,36 @@ function md_render(string $text): string
+             $i++;
+             continue;
+         }
++        if (str_contains($t, '|') && $i + 1 < $n && ($head = md_table_cells($t)) !== [] && ($align = md_table_align(rtrim($lines[$i + 1]), count($head))) !== null) {
++            $flush($para);
++            $cols = count($head);
++            $cell = static fn (string $tag, string $text, string $a): string => '<' . $tag . ($a !== '' ? ' class="' . $a . '"' : '') . '>' . md_inline($text) . '</' . $tag . '>';
++            $html = '<table class="table table-sm"><thead><tr>';
++            foreach ($head as $k => $c) {
++                $html .= $cell('th', $c, $align[$k]);
++            }
++            $html .= '</tr></thead><tbody>';
++            $i += 2;
++            while ($i < $n && trim($lines[$i]) !== '' && str_contains($lines[$i], '|')) {
++                $row = array_slice(array_pad(md_table_cells(rtrim($lines[$i])), $cols, ''), 0, $cols);
++                $html .= '<tr>';
++                foreach ($row as $k => $c) {
++                    $html .= $cell('td', $c, $align[$k]);
++                }
++                $html .= '</tr>';
++                $i++;
++            }
++            $out[] = $html . '</tbody></table>';
++            continue;
++        }
+         if (preg_match('/^(\s*)([-*+]|\d+[.)])\s+/', $t, $m)) {
+             $flush($para);
+             $ordered = ctype_digit($m[2][0]);
+             $items = [];
+             while ($i < $n && preg_match('/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/', rtrim($lines[$i]), $mm)) {
+-                $items[] = '<li>' . md_inline($mm[1]) . '</li>';
++                $items[] = preg_match('/^\[([ xX])\]\s+(.+)$/', $mm[1], $tk)
++                    ? '<li class="task-item"><input type="checkbox" disabled' . ($tk[1] === ' ' ? '' : ' checked') . '> ' . md_inline($tk[2]) . '</li>'
++                    : '<li>' . md_inline($mm[1]) . '</li>';
+                 $i++;
+             }
+             $out[] = ($ordered ? '<ol>' : '<ul>') . implode('', $items) . ($ordered ? '</ol>' : '</ul>');
+@@ -78,6 +102,39 @@ function md_render(string $text): string
+     return implode("\n", $out);
+ }
+ 
++/** The cells of a table line: one leading and one trailing pipe dropped, split on unescaped pipes, trimmed; `\|` is a pipe. [] when the line has no pipe. */
++function md_table_cells(string $line): array
++{
++    $line = trim($line);
++    if (!str_contains($line, '|')) {
++        return [];
++    }
++    if (str_starts_with($line, '|')) {
++        $line = substr($line, 1);
++    }
++    if (str_ends_with($line, '|') && !str_ends_with($line, '\\|')) {
++        $line = substr($line, 0, -1);
++    }
++    return array_map(static fn (string $c): string => trim(str_replace('\\|', '|', $c)), preg_split('/(?<!\\\\)\|/', $line) ?: []);
++}
++
++/** The alignment classes of a delimiter line (`---`, `:--`, `:-:`, `--:`) with exactly $cols cells — else null (not a table). */
++function md_table_align(string $line, int $cols): ?array
++{
++    $cells = md_table_cells($line);
++    if (count($cells) !== $cols) {
++        return null;
++    }
++    $out = [];
++    foreach ($cells as $c) {
++        if (!preg_match('/^(:?)-+(:?)$/', $c, $m)) {
++            return null;
++        }
++        $out[] = $m[2] === ':' ? ($m[1] === ':' ? 'text-center' : 'text-end') : '';
++    }
++    return $out;
++}
++
+ /** Inline marks over escaped text: code, bold, italic, links, images. */
+ function md_inline(string $s): string
+ {
+@@ -92,6 +149,7 @@ function md_inline(string $s): string
+         return preg_match('#^(https?://|mailto:)#i', $url) || str_starts_with($url, '/kb/') ? '<a href="' . e($url) . '" rel="noopener">' . $m[1] . '</a>' : $m[0];
+     }, $s) ?? $s;
+     $s = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $s) ?? $s;
++    $s = preg_replace('/~~(?!\s)(.+?)(?<!\s)~~/s', '<del>$1</del>', $s) ?? $s;
+     $s = preg_replace('/(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])/s', '<em>$1</em>', $s) ?? $s;
+     return nl2br($s, false);
+ }
+diff --git a/tests/unit/markdown_test.php b/tests/unit/markdown_test.php
+new file mode 100644
+index 0000000..3b2a35c
+--- /dev/null
++++ b/tests/unit/markdown_test.php
+@@ -0,0 +1,28 @@
++<?php
++declare(strict_types=1);
++/** Standalone test of md_render(): php tests/unit/markdown_test.php — no database, no framework. */
++require __DIR__ . '/../../app/http.php';
++require __DIR__ . '/../../app/features/kb/markdown.php';
++$p = 0; $f = 0;
++function t(string $n, string $got, string $want): void { global $p, $f; if ($got === $want) { $p++; } else { $f++; echo "FAIL $n\n  got  $got\n  want $want\n"; } }
++t('strike', md_render('this is ~~gone~~ now'), '<p>this is <del>gone</del> now</p>');
++t('strike twice', md_render('~~a~~ and ~~b~~'), '<p><del>a</del> and <del>b</del></p>');
++t('strike needs tight marks', md_render('a ~~ b ~~ c'), '<p>a ~~ b ~~ c</p>');
++t('single tilde', md_render('~a~'), '<p>~a~</p>');
++t('strike with bold', md_render('~~**b** c~~'), '<p><del><strong>b</strong> c</del></p>');
++t('strike escaped', md_render('~~<i>~~'), '<p><del>&lt;i&gt;</del></p>');
++t('tasks', md_render("- [ ] todo\n- [x] done\n- plain"), '<ul><li class="task-item"><input type="checkbox" disabled> todo</li><li class="task-item"><input type="checkbox" disabled checked> done</li><li>plain</li></ul>');
++t('tasks ordered, capital X', md_render("1. [X] a"), '<ol><li class="task-item"><input type="checkbox" disabled checked> a</li></ol>');
++t('not tasks', md_render("- [ ]\n- [] no\n- [x]no"), '<ul><li>[ ]</li><li>[] no</li><li>[x]no</li></ul>');
++t('table', md_render("| Name | Qty |\n|------|----:|\n| Pen | 2 |"), '<table class="table table-sm"><thead><tr><th>Name</th><th class="text-end">Qty</th></tr></thead><tbody><tr><td>Pen</td><td class="text-end">2</td></tr></tbody></table>');
++t('table center, no outer pipes', md_render("a | b\n:-: | ---\n1 | 2"), '<table class="table table-sm"><thead><tr><th class="text-center">a</th><th>b</th></tr></thead><tbody><tr><td class="text-center">1</td><td>2</td></tr></tbody></table>');
++t('table pad and cut', md_render("| a | b |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |"), '<table class="table table-sm"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr></tbody></table>');
++t('table escaped pipe and inline', md_render("| a |\n|---|\n| x \\| **y** |"), '<table class="table table-sm"><thead><tr><th>a</th></tr></thead><tbody><tr><td>x | <strong>y</strong></td></tr></tbody></table>');
++t('table then paragraph', md_render("| a |\n|---|\n| 1 |\nplain"), "<table class=\"table table-sm\"><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>\n<p>plain</p>");
++t('no delimiter, no table', md_render("| a | b |\n| 1 | 2 |"), "<p>| a | b |<br>\n| 1 | 2 |</p>");
++t('code block untouched', md_render("```\n| a |\n|---|\n~~x~~\n```"), "<pre><code>| a |\n|---|\n~~x~~</code></pre>");
++t('unchanged: heading and bold', md_render("# T\n\n**b** *i* `c`"), "<h2>T</h2>\n<p><strong>b</strong> <em>i</em> <code>c</code></p>");
++t('unchanged: list', md_render("- a\n- b"), '<ul><li>a</li><li>b</li></ul>');
++t('unchanged: raw html escaped', md_render('<b>x</b>'), '<p>&lt;b&gt;x&lt;/b&gt;</p>');
++echo "$p passed, $f failed\n";
++exit($f ? 1 : 0);

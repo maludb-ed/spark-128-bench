@@ -1,0 +1,2 @@
+task=hd-03 repo=maludb-os-helpdesk model=qwen3.8-27b thinking=off exit=0 seconds=99
+hidden_exit=0 hidden_summary=19 passed, 0 failed

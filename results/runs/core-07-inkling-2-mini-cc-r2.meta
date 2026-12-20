@@ -1,0 +1,2 @@
+task=core-07 repo=maludb-os-core model=inkling-2-mini thinking=cc exit=0 seconds=680
+hidden_exit=0 hidden_summary=98 passed, 0 failed

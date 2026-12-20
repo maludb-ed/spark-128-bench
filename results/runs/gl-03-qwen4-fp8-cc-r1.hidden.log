@@ -1,0 +1,33 @@
+ok   the scratch database builds from db/0*.sql
+== the money arithmetic (app/money_math.php), no database
+ok   m_cents: amounts of one unit or more, either sign, keep working
+ok   m_cents: a negative amount below one unit stays negative
+ok   m_cents: "-.5", " -0.75 " and the float -0.5 are negative too
+ok   m_cents: zero in every spelling is zero
+ok   m_cents: a third decimal rounds half away from zero on both sides
+ok   m_str and m_cents round-trip every cent from -2.50 to 2.50
+ok   m_add / m_sub across zero
+ok   m_neg flips a small amount both ways
+ok   m_cmp orders small negatives below zero and among themselves
+ok   m_pct with a small negative amount or prior
+DONE unit.php
+ok   the application starts
+== profit and loss
+ok   March: total income is -0.40 (a 0.40 debit on an income account)
+ok   March: net income is -1.15 and equals the database's gl_net_income
+ok   March: the table's "Net income" row shows -1.15
+ok   April: total expenses are -0.25 (a refund) and net income is 10.25
+ok   March against February: income -0.40 against 50.00 is a variance of -50.40 (-100.8%)
+ok   …and net income -1.15 against 50.00 is a variance of -51.15
+ok   the whole year: income 89.60, expenses 0.90, net 88.70
+== balance sheet
+ok   31 Jan: equity totals 99.60 (100.00 put in, current earnings of -0.40) and equals assets
+ok   …the database agrees (gl_balance_sheet_check)
+== a customer's statement
+ok   invoice 10.00, receipt 10.50, invoice 20.00: the running balance is 10.00, -0.50, 19.50
+ok   from June: opening -0.50, one row, closing 19.50
+== what already worked
+ok   the trial balance balances
+ok   the cash flow ties to the bank: cash at end 158.70, check 0.00
+DONE checks.php
+25 passed, 0 failed

@@ -1,0 +1,1 @@
+{"id": "hd-06", "repo": "maludb-os-helpdesk", "kind": "feature", "languages": ["php", "html", "htmx"], "files_expected": 3, "summary": "Inbox 'Peek': a read-only HTMX partial endpoint showing a ticket's last n messages (notes only with internals, escaped, JSON twin) plus the row button and target region", "has_base_patch": false}

@@ -1,0 +1,2 @@
+task=gl-08 repo=maludb-os-gl model=inkling-2-mini thinking=cc exit=0 seconds=2015
+hidden_exit=0 hidden_summary=60 passed, 0 failed

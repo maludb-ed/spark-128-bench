@@ -1,0 +1,13 @@
+diff --git a/app/api/directory.php b/app/api/directory.php
+index 8ef05e0..ea9fee3 100644
+--- a/app/api/directory.php
++++ b/app/api/directory.php
+@@ -246,7 +246,7 @@ function directory_deleted_departments(PDO $pdo, ?string $since = null): array
+ /** Memberships, live and left (left_at set): the mirror removes what has left. */
+ function directory_memberships(PDO $pdo, ?string $since = null): array
+ {
+-    $where = 'WHERE left_at IS NULL' . ($since !== null ? ' AND updated_at > :since' : '');
++    $where = $since !== null ? 'WHERE updated_at > :since' : 'WHERE left_at IS NULL';
+     $st = $pdo->prepare("SELECT member_id, department_id, is_admin, is_primary, joined_at, left_at
+                            FROM department_members {$where} ORDER BY department_id, member_id");
+     $st->execute($since !== null ? ['since' => $since] : []);

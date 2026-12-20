@@ -1,0 +1,61 @@
+{
+ "label": "gl-04-inkling-2-mini-cc-r3",
+ "task": "gl-04",
+ "repo": "maludb-os-gl",
+ "model": "inkling-2-mini",
+ "thinking": "cc",
+ "harness": "claude",
+ "harness_version": "2.1.331 (Claude Code)",
+ "run": 3,
+ "started": "2026-12-04T10:24:28-0600",
+ "time_limit_seconds": 2400,
+ "pattern": "A",
+ "concurrency": 1,
+ "starting_state": "snapshot",
+ "hardware": {
+  "id": "nvidia-dgx-spark",
+  "product": "NVIDIA_DGX_Spark",
+  "arch": "aarch64",
+  "cpu": [
+   "Cortex-A725",
+   "Cortex-X925"
+  ],
+  "cores": 20,
+  "memory_gib": 122,
+  "gpu": [
+   "NVIDIA GB10, 580.178.04, [N/A]"
+  ],
+  "kernel": "7.0.0-1025-nvidia"
+ },
+ "server": {
+  "endpoint": "http://127.0.0.1:8002",
+  "kind": "vllm",
+  "version": "0.1.dev25855+g7cb5dae22",
+  "max_model_len": 262144,
+  "root": "/model"
+ },
+ "model_build": null,
+ "containers": [
+  {
+   "name": "inkling",
+   "image": "vllm/vllm-openai:inkling-2-mini",
+   "image_id": "sha256:c2dc759f5984",
+   "mounts": [
+    "~/llm-bench/models/Inkling-2-Mini",
+    "~/llm-bench/cache/ink-vllm"
+   ],
+   "weights_revision": {
+    "Inkling-2-Mini": "c9d028302cd0f035fdf8e7e91f089a4ce94d2195"
+   }
+  }
+ ],
+ "sandbox": {
+  "image": "maluos-agent-sandbox:1",
+  "image_id": "sha256:2b848809016d"
+ },
+ "repo_commit": "a040d7668338",
+ "task_hash": "8e5f0e8b9a23",
+ "task_set_hash": "e6490a73a3a8",
+ "bench_version": "0.2.0",
+ "bench_hash": "3d01b459f5b6"
+}

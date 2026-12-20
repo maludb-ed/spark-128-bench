@@ -1,0 +1,2 @@
+task=core-04 repo=maludb-os-core model=qwen4-fp4 thinking=cchigh exit=0 seconds=911
+hidden_exit=0 hidden_summary=48 passed, 0 failed

@@ -1,0 +1,2 @@
+task=hd-02 repo=maludb-os-helpdesk model=inkling-2-mini thinking=ccollama exit=0 seconds=775
+hidden_exit=0 hidden_summary=17 passed, 0 failed

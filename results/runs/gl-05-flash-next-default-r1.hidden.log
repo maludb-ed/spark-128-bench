@@ -1,0 +1,51 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== the column
+ok   customers.credit_limit exists, numeric(14,2), nullable, NULL for an existing customer
+ok   a negative limit is refused by the table
+ok   zero is a valid limit
+== issuing against a limit of 1,000.00
+ok   600.00 with nothing owed is issued
+ok   400.01 more (600.00 owed) is refused, and the sentence says "credit limit"
+ok   …the sentence names the customer
+ok   …the refused invoice is still a draft with no number and no journal entry, and no invoice number was used up
+ok   exactly up to the limit (600.00 + 400.00) is issued
+ok   one cent more is refused
+== what frees room
+ok   after 300.00 is paid, 300.01 is still too much
+ok   …and 300.00 is issued
+ok   a credit note applied to an open invoice frees its amount (250.00 issued)
+ok   a voided invoice no longer counts (250.00 issued again)
+ok   a written-off invoice no longer counts (250.00 issued again)
+ok   an unapplied receipt frees nothing (still refused)
+== what does not count, and who has no limit
+ok   another draft of the same customer is not owed: 500.00 against a limit of 500.00 is issued
+ok   a customer with no limit (NULL) is never stopped
+ok   another customer's debts do not count against this one
+ok   a limit of zero stops every invoice
+ok   a limit may be lowered below what is owed; it only stops the next invoice
+ok   …and taking the limit away lets it through
+== mcp_customers
+ok   the view keeps its columns in their order and adds credit_limit, credit_available at the end
+ok   Acme: limit 1,000.00, owed 1,000.00, nothing available
+ok   available goes negative when the limit was lowered under what is owed
+ok   no limit: both are NULL
+ok   the viewer (parties.view) reads them; nobody reads no row
+ok   the view is still a security barrier and readable by the two roles
+== the customer screens
+ok   customer_save with credit_limit "2,500.00" adds the customer with a limit of 2500.00
+ok   GET /customers/{id} as JSON carries credit_limit and credit_available
+ok   a save that leaves credit_limit out keeps it (only the phone changes)
+ok   "abc" is refused with a field error on credit_limit and changes nothing
+ok   a negative limit is refused with a field error on credit_limit
+ok   "0" stores a limit of zero
+ok   an empty credit_limit removes the limit
+ok   the viewer still may not save a customer
+ok   the edit form has a credit_limit field filled with the stored value
+ok   the add form has an empty credit_limit field
+ok   invoice_issue over the limit answers 422 in the database's words and the invoice stays a draft
+ok   invoice_issue up to the limit answers 200 and issues it
+ok   …after which nothing is available
+DONE checks.php
+43 passed, 0 failed

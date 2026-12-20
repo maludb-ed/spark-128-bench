@@ -1,0 +1,18 @@
+== the schema
+FAIL table ticket_checklist_items has the columns id, ticket_id, label, position, done_at, done_by, created_by, created_at
+FAIL the application role may insert, and a label of 200 characters fits
+ok   an empty label is refused by the table
+ok   a label of 201 characters is refused by the table
+ok   an item of an unknown ticket is refused (foreign key)
+FAIL deleting a ticket deletes its items (cascade) [PDOException: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "ticket_checklist_items" does not exist LINE 1: INSERT INTO ticket_checklist_items (ticket_id, label, positi]
+FAIL view mcp_ticket_checklist_items has item_id, ticket_id, label, position, done, done_at, done_by, done_by_name
+PHP Fatal error:  Uncaught PDOException: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "ticket_checklist_items" does not exist
+LINE 1: INSERT INTO ticket_checklist_items (ticket_id, label, positi...
+                    ^ in /hidden/lib.php:18
+Stack trace:
+#0 /hidden/lib.php(18): PDOStatement->execute()
+#1 /hidden/checks.php(33): one()
+#2 {main}
+  thrown in /hidden/lib.php on line 18
+FAIL the check script crashed before finishing (exit 255)
+3 passed, 5 failed

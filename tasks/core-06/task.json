@@ -1,0 +1,1 @@
+{"id":"core-06","repo":"maludb-os-core","kind":"feature","languages":["php"],"files_expected":2,"summary":"Business-hours endpoint for applications (GET /api/v1/business/hours.php): the week, open/closed at an instant in the business timezone, next change across DST; strict at= parsing","has_base_patch":false}

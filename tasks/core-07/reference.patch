@@ -1,0 +1,106 @@
+diff --git a/mcp/agent_runner/cron.py b/mcp/agent_runner/cron.py
+index d8c1cf5..7b54373 100644
+--- a/mcp/agent_runner/cron.py
++++ b/mcp/agent_runner/cron.py
+@@ -2,6 +2,8 @@
+ 
+ Supports `*`, lists (1,15), ranges (1-5), steps (*/15, 10-50/10), month and weekday names, 7 for
+ Sunday, and cron's rule that when BOTH day fields are restricted a time matches if EITHER does.
++Also the nicknames (@hourly, @daily, @midnight, @weekly, @monthly, @yearly, @annually) and `L` in the
++day-of-month field for the month's last day (alone or in a list: `15,L`).
+ Enough for agent_duties.schedule_cron, and no dependency to install on every office VM.
+ """
+ from __future__ import annotations
+@@ -12,6 +14,9 @@ from zoneinfo import ZoneInfo
+ MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), start=1)}
+ DAYS = {d: i for i, d in enumerate("sun mon tue wed thu fri sat".split())}
+ FIELDS = ((0, 59, {}), (0, 23, {}), (1, 31, {}), (1, 12, MONTHS), (0, 7, DAYS))
++NICKNAMES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0",
++             "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *"}
++MAX_UPCOMING = 100
+ 
+ 
+ class CronError(ValueError):
+@@ -42,17 +47,45 @@ def _field(text: str, low: int, high: int, names: dict) -> tuple[set[int], bool]
+ 
+ 
+ def parse(line: str):
+-    parts = line.split()
++    """(minutes, hours, days of month, months, weekdays, dom unrestricted, dow unrestricted, last day of month asked)"""
++    if not isinstance(line, str):
++        raise CronError("a schedule is a line of text")
++    text = line.strip()
++    if text.startswith("@"):
++        if text.lower() not in NICKNAMES:
++            raise CronError(f"unknown nickname {text!r}")
++        text = NICKNAMES[text.lower()]
++    parts = text.split()
+     if len(parts) != 5:
+         raise CronError("a schedule has five fields: minute hour day-of-month month day-of-week")
+-    parsed = [_field(p, *spec) for p, spec in zip(parts, FIELDS)]
++    for i in (0, 1, 3, 4):
++        if "l" in parts[i].lower().split(","):
++            raise CronError("L (the last day) belongs in the day-of-month field only")
++    # L in the day-of-month list: taken out here, matched against each month's own length in next_after
++    dom_parts = parts[2].split(",")
++    last_dom = any(x.lower() == "l" for x in dom_parts)
++    if last_dom and "" in dom_parts:
++        raise CronError(f"bad value in {parts[2]!r}")
++    rest = ",".join(x for x in dom_parts if x.lower() != "l")
++    if last_dom and not rest:
++        dom = (set(), False)
++    else:
++        dom = _field(rest, *FIELDS[2])
++        if last_dom:
++            dom = (dom[0], False)
++    parsed = [_field(parts[0], *FIELDS[0]), _field(parts[1], *FIELDS[1]), dom, _field(parts[3], *FIELDS[3]), _field(parts[4], *FIELDS[4])]
+     weekdays = {0 if d == 7 else d for d in parsed[4][0]}
+-    return parsed[0][0], parsed[1][0], parsed[2][0], parsed[3][0], weekdays, parsed[2][1], parsed[4][1]
++    return parsed[0][0], parsed[1][0], parsed[2][0], parsed[3][0], weekdays, parsed[2][1], parsed[4][1], last_dom
++
++
++def _month_length(t: datetime) -> int:
++    first_of_next = (t.replace(day=1) + timedelta(days=32)).replace(day=1)
++    return (first_of_next - timedelta(days=1)).day
+ 
+ 
+ def next_after(line: str, after: datetime, timezone: str = "UTC") -> datetime:
+     """The first matching minute strictly after `after` (aware), returned in UTC."""
+-    minutes, hours, doms, months, dows, any_dom, any_dow = parse(line)
++    minutes, hours, doms, months, dows, any_dom, any_dow, last_dom = parse(line)
+     try:
+         zone = ZoneInfo(timezone or "UTC")
+     except Exception as exc:
+@@ -60,14 +93,15 @@ def next_after(line: str, after: datetime, timezone: str = "UTC") -> datetime:
+     t = after.astimezone(zone).replace(second=0, microsecond=0) + timedelta(minutes=1)
+     for _ in range(366 * 24 * 60):
+         cron_dow = (t.weekday() + 1) % 7                       # python: Mon=0; cron: Sun=0
++        dom_ok = t.day in doms or (last_dom and t.day == _month_length(t))
+         if any_dom and any_dow:
+             day_ok = True
+         elif any_dom:
+             day_ok = cron_dow in dows
+         elif any_dow:
+-            day_ok = t.day in doms
++            day_ok = dom_ok
+         else:
+-            day_ok = t.day in doms or cron_dow in dows         # both restricted: either matches
++            day_ok = dom_ok or cron_dow in dows                # both restricted: either matches
+         if t.month in months and day_ok and t.hour in hours and t.minute in minutes:
+             return t.astimezone(ZoneInfo("UTC"))
+         if t.month not in months or not day_ok:
+@@ -77,3 +111,14 @@ def next_after(line: str, after: datetime, timezone: str = "UTC") -> datetime:
+         else:
+             t += timedelta(minutes=1)
+     raise CronError("that schedule never fires")
++
++
++def upcoming(line: str, after: datetime, count: int = 5, timezone: str = "UTC") -> list[datetime]:
++    """The next `count` matching minutes strictly after `after` (aware), oldest first, in UTC."""
++    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_UPCOMING:
++        raise CronError(f"count is a whole number from 1 to {MAX_UPCOMING}")
++    times: list[datetime] = []
++    for _ in range(count):
++        after = next_after(line, after, timezone)
++        times.append(after)
++    return times

@@ -1,0 +1,1 @@
+{"id": "hd-04", "repo": "maludb-os-helpdesk", "kind": "feature", "languages": ["sql", "plpgsql", "php"], "files_expected": 4, "summary": "Merge one tag into another: PL/pgSQL hd_merge_tags() in a new migration, a merge_tags() query function, the settings.manage handler tag-merge.php with activity logging, and a notice", "has_base_patch": false}

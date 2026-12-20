@@ -1,0 +1,40 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== gl_account_rollup(p_as_of)
+ok   a leaf two levels down (6211): own 15.50, roll-up 15.50, depth 2, no descendants
+ok   the middle account (6210): own 40.00, roll-up 55.50, depth 1, one descendant
+ok   its sibling (6220): own 170.00 after the refund, a leaf
+ok   the top (6200): own 100.00, roll-up 325.50 over three descendants at two levels
+ok   a credit-normal parent with nothing of its own (2100): roll-up 25.25 from its two children
+ok   …its children are positive in the credit-normal sense (2110: 20.00)
+ok   an account with no parent and no child (1010): roll-up = own = 5,174.50
+ok   a parent whose only child never moved (1500): zeros, one descendant
+ok   as of 31 January only what was posted by then: 6200 own 100.00, roll-up 140.00
+ok   …and 6211, untouched by then, is still listed with zeros
+ok   an entry later reversed counts on the day between (1 April: 6210 own 100.00, 6200 roll-up 385.50)
+ok   …and nets out from its reversal on (2 April: 325.50); the draft never counts
+ok   one row per account of the chart, in code order
+ok   the columns carry the account (name, type, parent)
+ok   every account's own_balance is its gl_account_balance
+ok   per type, the top-level roll-ups add up to the sum of every own balance
+ok   the date defaults to today
+ok   an archived account is still listed
+ok   nobody (no acting member) gets no rows
+ok   the viewer (reports.view) gets every row
+ok   the read role of the records server may execute it too
+== the chart screen
+ok   GET /accounts/ as JSON: 6200 carries rollup_balance 325.50, descendant_count 3, depth 0 beside its own balance 100.00
+ok   …6211 carries 15.50, 0, 2 and 2100 carries 25.25, 2, 0
+ok   the as_of filter moves the roll-up with the balance (31 Jan: 140.00)
+ok   a search that hides the children leaves the parent's roll-up whole (q=6200: 325.50)
+ok   GET /accounts/{id} as JSON: the account and its children carry the three keys
+ok   the page: the 6200 card shows its roll-up (325.50) in #account-card-{id}-rollup
+ok   …the 2100 card shows 25.25 and the 6210 card 55.50
+ok   …a card without descendants has no roll-up line (1010, 6211, 6220)
+ok   …every card still shows its own balance (6200: 100.00)
+ok   the filter's HTMX swap (HX-Target: accounts-results) is still a fragment and carries the roll-up line
+== moving an account
+ok   6220 moved under 6210: 6210 rolls up 225.50 over two descendants, 6220 is at depth 2, 6200 still 325.50
+DONE checks.php
+35 passed, 0 failed

@@ -1,0 +1,117 @@
+diff --git a/app/features/accounts/present.php b/app/features/accounts/present.php
+index eff0f4e..335f239 100644
+--- a/app/features/accounts/present.php
++++ b/app/features/accounts/present.php
+@@ -8,7 +8,8 @@ function present_account(array $a): array
+     return ['account_id' => $a['account_id'], 'code' => $a['code'], 'name' => $a['name'], 'label' => $a['code'] . ' — ' . $a['name'], 'account_type' => $a['account_type'], 'type_label' => $a['type_label'],
+             'normal_balance' => $a['normal_balance'], 'subtype' => $a['subtype'], 'parent' => $a['parent_id'] === null ? null : ['account_id' => $a['parent_id'], 'code' => $a['parent_code'], 'name' => $a['parent_name']],
+             'is_bank' => $a['is_bank'], 'is_control' => $a['is_control'], 'is_system' => $a['is_system'], 'description' => $a['description'], 'archived' => $a['archived_at'] !== null,
+-            'child_count' => $a['child_count'], 'balance' => $a['balance'] ?? null, 'balance_as_of' => $a['balance_as_of'] ?? null];
++            'child_count' => $a['child_count'], 'balance' => $a['balance'] ?? null, 'balance_as_of' => $a['balance_as_of'] ?? null,
++            'rollup_balance' => $a['rollup_balance'] ?? null, 'descendant_count' => $a['descendant_count'] ?? null, 'depth' => $a['depth'] ?? null];
+ }
+ 
+ function present_account_activity(array $r): array
+diff --git a/app/features/accounts/queries.php b/app/features/accounts/queries.php
+index aa8698b..a100b7c 100644
+--- a/app/features/accounts/queries.php
++++ b/app/features/accounts/queries.php
+@@ -53,15 +53,37 @@ function find_accounts(PDO $pdo, array $filters = []): array
+     $rows = array_map('account_cast', $st->fetchAll());
+     $asOf = $filters['as_of'] ?? date('Y-m-d');
+     $bal = $pdo->prepare('SELECT gl_account_balance(:a, :d)');
++    $rollup = account_rollup($pdo, $asOf);
+     foreach ($rows as &$r) {
+         $bal->execute(['a' => $r['account_id'], 'd' => $asOf]);
+         $r['balance'] = $bal->fetchColumn();
+         $r['balance_as_of'] = $asOf;
++        $r += account_rollup_keys($rollup[$r['account_id']] ?? null);
+     }
+     unset($r);
+     return $rows;
+ }
+ 
++/** The chart rolled up as of a date (gl_account_rollup(), db/021): [account_id => [account_id, parent_id, depth, own_balance, rollup_balance, descendant_count]]. */
++function account_rollup(PDO $pdo, string $asOf): array
++{
++    $st = $pdo->prepare('SELECT account_id, parent_id, depth, own_balance, rollup_balance, descendant_count FROM gl_account_rollup(:d)');
++    $st->execute(['d' => $asOf]);
++    $out = [];
++    foreach ($st->fetchAll() as $r) {
++        $id = (int) $r['account_id'];
++        $out[$id] = ['account_id' => $id, 'parent_id' => $r['parent_id'] === null ? null : (int) $r['parent_id'], 'depth' => (int) $r['depth'], 'own_balance' => $r['own_balance'],
++                     'rollup_balance' => $r['rollup_balance'], 'descendant_count' => (int) $r['descendant_count']];
++    }
++    return $out;
++}
++
++/** The three keys an account row carries from its roll-up row (nulls when the caller sees none). */
++function account_rollup_keys(?array $r): array
++{
++    return ['rollup_balance' => $r['rollup_balance'] ?? null, 'descendant_count' => $r['descendant_count'] ?? null, 'depth' => $r['depth'] ?? null];
++}
++
+ function find_account(PDO $pdo, int $id, ?string $asOf = null): ?array
+ {
+     $st = $pdo->prepare(ACCOUNT_SELECT . ' WHERE a.account_id = :id');
+@@ -75,6 +97,7 @@ function find_account(PDO $pdo, int $id, ?string $asOf = null): ?array
+     $bal->execute(['a' => $id, 'd' => $asOf ?? date('Y-m-d')]);
+     $r['balance'] = $bal->fetchColumn();
+     $r['balance_as_of'] = $asOf ?? date('Y-m-d');
++    $r += account_rollup_keys(account_rollup($pdo, $r['balance_as_of'])[$id] ?? null);
+     return $r;
+ }
+ 
+diff --git a/app/views/accounts/partials/account-card.php b/app/views/accounts/partials/account-card.php
+index 0ad57a1..d978f89 100644
+--- a/app/views/accounts/partials/account-card.php
++++ b/app/views/accounts/partials/account-card.php
+@@ -4,6 +4,7 @@
+         <div class="fw-bold min-w-0" id="account-card-<?= $id ?>-name"><?= hx_link(with_back('/accounts/' . $id, $here), '<span class="text-muted me-1">' . e($a['code']) . '</span>' . e($a['name']), 'text-dark') ?></div>
+         <div class="text-end text-nowrap fw-semibold" id="account-card-<?= $id ?>-balance"><?= e(fmt_money($a['balance'], $currency)) ?></div>
+     </div>
++    <?php if ((int) ($a['descendant_count'] ?? 0) > 0): ?><div class="fs-12 text-muted text-end" id="account-card-<?= $id ?>-rollup">With its <?= (int) $a['descendant_count'] ?> sub-account<?= (int) $a['descendant_count'] === 1 ? '' : 's' ?>: <span class="fw-semibold text-dark"><?= e(fmt_money($a['rollup_balance'], $currency)) ?></span></div><?php endif; ?>
+     <div class="mt-1" id="account-card-<?= $id ?>-chips">
+         <span class="badge bg-soft-secondary text-secondary"><?= e($sub) ?></span>
+         <?php if ($a['is_bank']): ?><span class="badge bg-soft-primary text-primary">Bank</span><?php endif; ?>
+diff --git a/db/021_account_rollup.sql b/db/021_account_rollup.sql
+new file mode 100644
+index 0000000..0aa83a7
+--- /dev/null
++++ b/db/021_account_rollup.sql
+@@ -0,0 +1,35 @@
++-- 021: THE CHART ROLLED UP (a parent account's balance with every account under it). An account may sit under a parent of
++-- its own type (db/005, accounts.parent_id), to any depth; the statements list each account on its own. gl_account_rollup()
++-- answers one row per account of the chart — archived ones too — with its own balance and the balance of its whole subtree,
++-- both in the account's normal sense (as gl_account_balance, db/015: assets and expenses debits − credits, the rest credits −
++-- debits), as of a date, over the lines that are in the books (entries posted or reversed). Like every statement function
++-- it answers nothing to a caller without reports.view. Additive: one function, no table touched.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION gl_account_rollup(p_as_of date DEFAULT current_date)
++    RETURNS TABLE (account_id bigint, code text, name text, account_type text, parent_id bigint, depth integer,
++                   own_balance numeric, rollup_balance numeric, descendant_count integer)
++    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
++    WITH RECURSIVE own AS (
++        SELECT a.id, COALESCE(sum(CASE WHEN a.account_type IN ('asset', 'expense') THEN b.debit - b.credit ELSE b.credit - b.debit END), 0) AS bal
++          FROM accounts a
++          LEFT JOIN gl_book_lines b ON b.account_id = a.id AND b.entry_date <= p_as_of
++         GROUP BY a.id
++    ), tree AS (                                   -- every (ancestor, descendant) pair, an account being its own descendant at distance 0
++        SELECT a.id AS ancestor, a.id AS descendant, 0 AS distance FROM accounts a
++        UNION ALL
++        SELECT t.ancestor, c.id, t.distance + 1 FROM tree t JOIN accounts c ON c.parent_id = t.descendant
++    )
++    SELECT a.id, a.code, a.name, a.account_type, a.parent_id,
++           (SELECT max(t.distance) FROM tree t WHERE t.descendant = a.id)::integer,
++           o.bal,
++           (SELECT sum(d.bal) FROM tree t JOIN own d ON d.id = t.descendant WHERE t.ancestor = a.id),
++           (SELECT count(*) FROM tree t WHERE t.ancestor = a.id AND t.distance > 0)::integer
++      FROM accounts a JOIN own o ON o.id = a.id
++     WHERE gl_has_right('reports.view')
++     ORDER BY a.code;
++$$;
++
++GRANT EXECUTE ON FUNCTION gl_account_rollup(date) TO gl_rw, gl_records_ro;
++
++COMMIT;

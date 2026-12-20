@@ -1,0 +1,1 @@
+Copied from https://github.com/dedene/NemoChonk-Nano-95B-A7B-DGX-Spark at commit 8245b36188618aa11c3f30ad8553a2bff9423b27 (MIT), 19 December 2026. Dockerfile and patches/sm121.py unchanged. Read before building: the patch makes 12 text edits to Mistral's vLLM fork and fetches nothing.

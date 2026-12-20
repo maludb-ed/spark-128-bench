@@ -1,0 +1,60 @@
+{
+ "label": "core-03-nano-mxfp4-cc-r1",
+ "task": "core-03",
+ "repo": "maludb-os-core",
+ "model": "nano-mxfp4",
+ "thinking": "cc",
+ "harness": "claude",
+ "harness_version": "2.1.331 (Claude Code)",
+ "run": 1,
+ "started": "2026-12-19T16:33:18-0600",
+ "time_limit_seconds": 2400,
+ "pattern": "A",
+ "concurrency": 1,
+ "starting_state": "snapshot",
+ "hardware": {
+  "id": "nvidia-dgx-spark",
+  "product": "NVIDIA_DGX_Spark",
+  "arch": "aarch64",
+  "cpu": [
+   "Cortex-A725",
+   "Cortex-X925"
+  ],
+  "cores": 20,
+  "memory_gib": 122,
+  "gpu": [
+   "NVIDIA GB10, 580.178.04, [N/A]"
+  ],
+  "kernel": "7.0.0-1025-nvidia"
+ },
+ "server": {
+  "endpoint": "http://127.0.0.1:8005",
+  "kind": "vllm",
+  "version": "0.35.0rc1.dev1031+g5443de9e9",
+  "max_model_len": 262144,
+  "root": "/model"
+ },
+ "model_build": "mistralai/NemoChonk-Nano-95B-A7B-Preview@8b1fcd46 MXFP4, MTP 2, Claude Code xhigh mapped to reasoning_effort high",
+ "containers": [
+  {
+   "name": "nano-mxfp4",
+   "image": "maluos-nano-mxfp4:16916ca8-r5-effort1",
+   "image_id": "sha256:13cc7a22a17b",
+   "mounts": [
+    "~/llm-bench/models/NemoChonk-Nano-95B-A7B-Preview",
+    "~/llm-bench/cache/nano-kernels",
+    "~/llm-bench/cache/nano-kernels/triton"
+   ],
+   "weights_revision": null
+  }
+ ],
+ "sandbox": {
+  "image": "maluos-agent-sandbox:1",
+  "image_id": "sha256:2b848809016d"
+ },
+ "repo_commit": "58dc9f5b02e4",
+ "task_hash": "cc0402e6091e",
+ "task_set_hash": "e6490a73a3a8",
+ "bench_version": "0.2.0",
+ "bench_hash": "3d01b459f5b6"
+}

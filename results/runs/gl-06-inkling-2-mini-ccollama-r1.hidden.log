@@ -1,0 +1,44 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== gl_period_movement(p_period_id)
+FAIL February: seven accounts moved or carried a balance; opening, debits, credits, closing each (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL January (the first period): everything opens at zero (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL the period's first and last day belong to it (6400 in February: opens 10.00, 60.00 of debits, closes 70.00) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL March: an account that netted to zero and did not move is gone (6300); one that only carries a balance stays (4100) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL a quiet period (June) lists the carried balances with no movement (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL the next year's first period opens with what the last one closed with (no year-end close was run) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...LECT code, opening, debits, credits, closing FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL rows come in code order with the account's id, name and type (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...M accounts a WHERE a.code = m.code) AS id_ok FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL over all accounts: openings and closings sum to zero, debits equal credits (February: 4,010.00) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: ...g) AS c, sum(debits) AS d, sum(credits) AS k FROM gl_period_... ^ HINT: No function matches the given name and )
+FAIL every row: closing = opening + debits − credits (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(bigint) does not exist LINE 1: SELECT count(*) FROM fiscal_periods p, gl_period_movement(p.... ^ HINT: No function matches the given name and argu)
+FAIL every closing is the trial balance's figure for the period's last day (debit − credit) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: SELECT count(*) FROM gl_period_movement($1) m FULL JOIN gl_t... ^ HINT: No function matches the given name and arg)
+FAIL an unknown period answers no rows (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(integer) does not exist LINE 1: SELECT count(*) FROM gl_period_movement(987654) ^ HINT: No function matches the given name and argument types. You)
+FAIL nobody (no acting member) gets no rows; the viewer gets them (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_period_movement(unknown) does not exist LINE 1: SELECT count(*) FROM gl_period_movement($1) ^ HINT: No function matches the given name and argument types. You mig)
+FAIL the read role of the records server may execute it (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function "gl_period_movement(bigint)" does not exist)
+== GET /periods/movement.php as JSON
+FAIL data.rows carries February's eight rows with the same figures (got: [404,0,null,null], wanted: [200,8,["7990.00","1575.00","2135.00","7430.00"],["0.00","0.00","300.00","-300.00"]])
+FAIL …each row with an integer account_id, its name and type (got: [null,null,null,null], wanted: [2,"1010","Business checking","asset"])
+FAIL data.totals: opening 0.00, debits 4010.00, credits 4010.00, closing 0.00 (got: [null,null,null,null], wanted: ["0.00","4010.00","4010.00","0.00"])
+FAIL data.type is empty and data.period names the period (got: [null,null], wanted: ["","2026-02"])
+FAIL type=expense: the four expense accounts only, totals over them (2010.00 / 2435.00 / 75.00 / 4370.00) (got: [404,[],[],null], wanted: [200,["6100","6200","6300","6400"],["2010.00","2435.00","75.00","4370.00"],"expense"])
+FAIL type=liability: one row with a negative closing (-300.00) (got: [404,[]], wanted: [200,{"2200":["0.00","0.00","300.00","-300.00"]}])
+FAIL a type that is not one of the five is a 422 (got: 404, wanted: 422)
+ok   an unknown period is a 404
+FAIL without a session it answers 401 to a JSON caller (got: 404, wanted: 401)
+== the fragment
+FAIL it is a fragment (no <html>, no page shell) whose root is #period-movement (got: [404,true,true,false,false], wanted: [200,true,true,false,true])
+FAIL one <tr id="period-movement-row-{account_id}"> per row, eight of them (got: [0,false,false], wanted: [8,true,true])
+FAIL the 1010 row shows its four figures through the money formatter (7,990.00 · 1,575.00 · 2,135.00 · 7,430.00) (got: [false,false,false,false,false,false], wanted: [true,true,true,true,true,true])
+FAIL a credit balance is negative the way the formatter writes it: (10,000.00) on 3000, (300.00) on 2200 (got: [false,false], wanted: [true,true])
+FAIL the totals row #period-movement-totals shows 4,010.00 twice (got: 0, wanted: 2)
+FAIL the type filter #period-movement-type is a select that asks this endpoint again and swaps #period-movement (got: [false,false,false,false], wanted: [true,true,true,true])
+FAIL …offering every type and the five account types (got: [], wanted: ["","asset","equity","expense","income","liability"])
+FAIL type=income: one row (4100), the option selected, still a fragment (got: [404,0,false,false,true], wanted: [200,1,true,true,true])
+FAIL nothing to show (January, liabilities): #period-movement-empty, no table, the filter still there (got: [404,false,false,false,false], wanted: [200,true,false,true,true])
+FAIL a plain GET (no HTMX headers) answers the same fragment, not a page (got: [404,true,0], wanted: [200,true,8])
+FAIL the names are escaped (an account called <b>Tricky & Co</b>) (got: [404,false,false,false], wanted: [200,true,false,true])
+== the period's page
+FAIL /periods/{id} holds #period-movement, which loads the fragment by HTMX (hx-get on this endpoint, hx-trigger load) (got: [200,false,false], wanted: [200,true,true])
+ok   …and the page is otherwise what it was (the checklist and the facts are there)
+DONE checks.php
+5 passed, 33 failed

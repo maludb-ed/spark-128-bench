@@ -1,0 +1,99 @@
+PASS */15 * * * * (want 2026-09-19 10:15, got 2026-09-19 10:15)
+PASS 0 9 * * 1-5 from a Saturday (want 2026-09-21 09:00, got 2026-09-21 09:00)
+PASS 30 17 1 * * (want 2026-10-01 17:30, got 2026-10-01 17:30)
+PASS 0 0 1 jan * (want 2027-01-01 00:00, got 2027-01-01 00:00)
+PASS strictly after (want 2026-09-24 08:00, got 2026-09-24 08:00)
+PASS 7 is Sunday (want 2026-09-20 08:00, got 2026-09-20 08:00)
+PASS a timezone (want 2026-09-19 13:00, got 2026-09-19 13:00)
+PASS both day fields restricted: either (want 2026-09-21 09:00, got 2026-09-21 09:00)
+PASS still refused: ''
+PASS still refused: '* * * *'
+PASS still refused: '61 * * * *'
+PASS still refused: '* * * * mon-xyz'
+PASS still refused: '*/0 * * * *'
+PASS still refused: '* * * * * *'
+PASS still refused: an unknown timezone
+PASS still refused: 31 February never fires
+PASS @hourly (want 2026-09-19 11:00, got 2026-09-19 11:00)
+PASS @hourly at the top of the hour is strictly after (want 2026-09-19 12:00, got 2026-09-19 12:00)
+PASS @daily (want 2026-09-20 00:00, got 2026-09-20 00:00)
+PASS @midnight (want 2027-01-01 00:00, got 2027-01-01 00:00)
+PASS @weekly is Sunday midnight (want 2026-09-27 00:00, got 2026-09-27 00:00)
+PASS @weekly from a Sunday morning (want 2026-09-27 00:00, got 2026-09-27 00:00)
+PASS @monthly (want 2026-10-01 00:00, got 2026-10-01 00:00)
+PASS @yearly (want 2027-01-01 00:00, got 2027-01-01 00:00)
+PASS @annually (want 2028-01-01 00:00, got 2028-01-01 00:00)
+PASS a nickname in capitals (want 2026-09-20 00:00, got 2026-09-20 00:00)
+PASS @HOURLY (want 2026-09-19 11:00, got 2026-09-19 11:00)
+PASS spaces around a nickname (want 2026-10-01 00:00, got 2026-10-01 00:00)
+PASS @daily in New York is 04:00 UTC in summer (want 2026-09-20 04:00, got 2026-09-20 04:00)
+PASS @daily in New York is 05:00 UTC in winter (want 2026-12-20 05:00, got 2026-12-20 05:00)
+PASS @weekly in Tokyo: Sunday 00:00 JST is Saturday 15:00 UTC (want 2026-09-26 15:00, got 2026-09-26 15:00)
+PASS refused: '@reboot'
+PASS refused: '@every 5m'
+PASS refused: '@'
+PASS refused: '@daily 5'
+PASS refused: '@daily * * * *'
+PASS refused: '@dayly'
+PASS refused: 'daily'
+PASS refused: '@ daily'
+PASS L in a 30-day month (want 2026-09-30 18:00, got 2026-09-30 18:00)
+PASS L in a 31-day month (want 2026-10-31 18:00, got 2026-10-31 18:00)
+PASS L in February (want 2026-02-28 18:00, got 2026-02-28 18:00)
+PASS L in a leap February (want 2028-02-29 18:00, got 2028-02-29 18:00)
+PASS 28 February of a leap year is not the last day (want 2028-02-29 18:00, got 2028-02-29 18:00)
+PASS L on the last day before the time (want 2026-09-30 18:00, got 2026-09-30 18:00)
+PASS L at the time itself moves to the next month (want 2026-10-31 18:00, got 2026-10-31 18:00)
+PASS L across the year's end (want 2027-01-31 23:59, got 2027-01-31 23:59)
+PASS a small l (want 2026-09-30 18:00, got 2026-09-30 18:00)
+PASS L with every minute of the last day (want 2026-09-30 00:00, got 2026-09-30 00:00)
+PASS L in a list: 15,L before the 15th (want 2026-09-15 09:00, got 2026-09-15 09:00)
+PASS L in a list: 15,L after the 15th (want 2026-09-30 09:00, got 2026-09-30 09:00)
+PASS L first in a list: L,1 (want 2026-10-01 09:00, got 2026-10-01 09:00)
+PASS L with a range beside it: 1-3,L (want 2026-09-30 09:00, got 2026-09-30 09:00)
+PASS L with a month: the last day of February, from March (want 2027-02-28 00:00, got 2027-02-28 00:00)
+PASS L with a month list (want 2026-06-30 00:00, got 2026-06-30 00:00)
+PASS L and a weekday: either matches (a Friday first) (want 2026-09-25 09:00, got 2026-09-25 09:00)
+PASS L and a weekday: either matches (the last day first) (want 2026-09-30 09:00, got 2026-09-30 09:00)
+PASS L in Tokyo: the month ends by the local calendar (want 2026-04-30 14:00, got 2026-04-30 14:00)
+PASS L in Los Angeles: 30 Sep 20:00 local is 1 Oct 03:00 UTC (want 2026-10-01 03:00, got 2026-10-01 03:00)
+PASS refused: 'L * * * *'
+PASS refused: '* L * * *'
+PASS refused: '* * * L *'
+PASS refused: '* * * * L'
+PASS refused: '0 0 L-3 * *'
+PASS refused: '0 0 1-L * *'
+PASS refused: '0 0 L/2 * *'
+PASS refused: '0 0 LL * *'
+PASS refused: '0 0 L1 * *'
+PASS refused: '0 0 * * 5L'
+PASS cron.upcoming exists
+PASS upcoming: the next four quarter hours (want ['2026-09-19 10:15', '2026-09-19 10:30', '2026-09-19 10:45', '2026-09-19 11:00'], got ['2026-09-19 10:15', '2026-09-19 10:30', '2026-09-19 10:45', '2026-09-19 11:00'])
+PASS upcoming: five by default (want 5, got 5)
+PASS upcoming: one (want ['2026-09-20 09:00'], got ['2026-09-20 09:00'])
+PASS upcoming: the first is next_after's (want 2026-09-21 09:00, got 2026-09-21 09:00)
+PASS upcoming: weekdays skip the weekend (want ['2026-09-18 09:00', '2026-09-21 09:00', '2026-09-22 09:00'], got ['2026-09-18 09:00', '2026-09-21 09:00', '2026-09-22 09:00'])
+PASS upcoming: month ends (want ['2026-11-30 00:00', '2026-12-31 00:00', '2027-01-31 00:00', '2027-02-28 00:00'], got ['2026-11-30 00:00', '2026-12-31 00:00', '2027-01-31 00:00', '2027-02-28 00:00'])
+PASS upcoming: 28,L in a plain February fires once that day (want ['2026-02-28 00:00', '2027-02-28 00:00', '2028-02-28 00:00'], got ['2026-02-28 00:00', '2027-02-28 00:00', '2028-02-28 00:00'])
+PASS upcoming: 31,L — the 31st and the last day are one firing (want ['2026-07-31 12:00', '2026-08-31 12:00', '2026-09-30 12:00', '2026-10-31 12:00'], got ['2026-07-31 12:00', '2026-08-31 12:00', '2026-09-30 12:00', '2026-10-31 12:00'])
+PASS upcoming: a nickname (want ['2026-12-01 00:00', '2027-01-01 00:00', '2027-02-01 00:00'], got ['2026-12-01 00:00', '2027-01-01 00:00', '2027-02-01 00:00'])
+PASS upcoming: leap days (want ['2028-02-29 00:00', '2032-02-29 00:00'], got ['2028-02-29 00:00', '2032-02-29 00:00'])
+PASS upcoming: a timezone as the fourth argument (want ['2026-09-19 13:00', '2026-09-20 13:00'], got ['2026-09-19 13:00', '2026-09-20 13:00'])
+PASS upcoming: timezone by keyword (want ['2026-09-20 00:00', '2026-09-21 00:00'], got ['2026-09-20 00:00', '2026-09-21 00:00'])
+PASS upcoming: a hundred (want 100, got 100)
+PASS upcoming: strictly rising, all after the start (want True, got True)
+PASS upcoming: aware datetimes in UTC (want True, got True)
+PASS upcoming: answers a list (want list, got list)
+PASS upcoming: an aware start in another zone (want ['2026-09-20 09:00'], got ['2026-09-20 09:00'])
+PASS upcoming: count 0 is refused
+PASS upcoming: count -1 is refused
+PASS upcoming: count 101 is refused
+PASS upcoming: count 2.5 is refused
+PASS upcoming: count '3' is refused
+PASS upcoming: count None is refused
+PASS upcoming: a bad line is refused
+PASS upcoming: an unknown nickname is refused
+PASS upcoming: an unknown timezone is refused
+PASS next_after still answers an aware UTC datetime (want (True, datetime.timedelta(0)), got (True, datetime.timedelta(0)))
+PASS CronError is still a ValueError
+98 passed, 0 failed

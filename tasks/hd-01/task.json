@@ -1,0 +1,1 @@
+{"id": "hd-01", "repo": "maludb-os-helpdesk", "kind": "bugfix", "languages": ["sql", "plpgsql"], "files_expected": 1, "summary": "SLA due times are off by the schedule's UTC offset: hd_business_add_minutes() returns local wall-clock time without converting back from the schedule's zone", "has_base_patch": true}

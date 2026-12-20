@@ -1,0 +1,54 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== the column
+FAIL customers.credit_limit exists, numeric(14,2), nullable, NULL for an existing customer (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+ok   a negative limit is refused by the table
+FAIL zero is a valid limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+== issuing against a limit of 1,000.00
+FAIL fixture: limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+ok   600.00 with nothing owed is issued
+FAIL 400.01 more (600.00 owed) is refused, and the sentence says "credit limit" (got: 'was not refused')
+FAIL …the sentence names the customer (got: 'was not refused')
+FAIL …the refused invoice is still a draft with no number and no journal entry, and no invoice number was used up (got: [false,["issued",false,false],false], wanted: [true,["draft",true,true],true])
+ok   exactly up to the limit (600.00 + 400.00) is issued
+FAIL one cent more is refused (got: 'was not refused')
+== what frees room
+FAIL after 300.00 is paid, 300.01 is still too much (got: 'was not refused')
+ok   …and 300.00 is issued
+ok   a credit note applied to an open invoice frees its amount (250.00 issued)
+ok   a voided invoice no longer counts (250.00 issued again)
+ok   a written-off invoice no longer counts (250.00 issued again)
+FAIL an unapplied receipt frees nothing (still refused) (got: "was not refused", wanted: true)
+== what does not count, and who has no limit
+FAIL fixture: limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+ok   another draft of the same customer is not owed: 500.00 against a limit of 500.00 is issued
+ok   a customer with no limit (NULL) is never stopped
+FAIL fixture: limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+ok   another customer's debts do not count against this one
+FAIL a limit of zero stops every invoice (got: 'was not refused')
+FAIL a limit may be lowered below what is owed; it only stops the next invoice (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+FAIL …and taking the limit away lets it through (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+== mcp_customers
+FAIL the view keeps its columns in their order and adds credit_limit, credit_available at the end (got: ["customer_id","name","legal_name","email","phone","billing_address","shipping_address","tax_id","terms_days","currency","income_account_id","tax_rate_id","member_id","notes","archived_at","created_at","updated_at","balance_due","open_invoices","last_invoiced_on"], wanted: ["customer_id","name","legal_name","email","phone","billing_address","shipping_address","tax_id","terms_days","currency","income_account_id","tax_rate_id","member_id","notes","archived_at","created_at","updated_at","balance_due","open_invoices","last_invoiced_on","credit_limit","credit_available"])
+FAIL Acme: limit 1,000.00, owed 1,000.00, nothing available (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit, balance_due, credit_available FROM mcp_... ^)
+FAIL available goes negative when the limit was lowered under what is owed (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" of relation "customers" does not exist LINE 1: UPDATE customers SET credit_limit = $1 WHERE id = $2 ^)
+FAIL no limit: both are NULL (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit, credit_available FROM mcp_customers WHE... ^)
+FAIL the viewer (parties.view) reads them; nobody reads no row (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM mcp_customers WHERE customer_id = $... ^)
+ok   the view is still a security barrier and readable by the two roles
+== the customer screens
+FAIL customer_save with credit_limit "2,500.00" adds the customer with a limit of 2500.00 (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL GET /customers/{id} as JSON carries credit_limit and credit_available (got: [200,null,null], wanted: [200,"2500.00","2500.00"])
+FAIL a save that leaves credit_limit out keeps it (only the phone changes) (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL "abc" is refused with a field error on credit_limit and changes nothing (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL a negative limit is refused with a field error on credit_limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL "0" stores a limit of zero (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL an empty credit_limit removes the limit (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL the viewer still may not save a customer (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_limit" does not exist LINE 1: SELECT credit_limit FROM customers WHERE id = $1 ^)
+FAIL the edit form has a credit_limit field filled with the stored value (got: [200,0,false], wanted: [200,1,true])
+FAIL the add form has an empty credit_limit field (got: [200,0,false], wanted: [200,1,false])
+FAIL invoice_issue over the limit answers 422 in the database's words and the invoice stays a draft (got: [200,false,"issued"], wanted: [422,true,"draft"])
+ok   invoice_issue up to the limit answers 200 and issues it
+FAIL …after which nothing is available (threw: SQLSTATE[42703]: Undefined column: 7 ERROR: column "credit_available" does not exist LINE 1: SELECT credit_available FROM mcp_customers WHERE customer_id... ^)
+DONE checks.php
+15 passed, 31 failed

@@ -1,0 +1,2 @@
+task=hd-08 repo=maludb-os-helpdesk model=flash-next thinking=oc exit=0 seconds=1050
+hidden_exit=1 hidden_summary=65 passed, 2 failed

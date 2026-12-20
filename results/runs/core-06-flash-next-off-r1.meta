@@ -1,0 +1,2 @@
+task=core-06 repo=maludb-os-core model=flash-next thinking=off exit=0 seconds=365
+hidden_exit=1 hidden_summary=55 passed, 1 failed

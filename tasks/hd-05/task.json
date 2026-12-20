@@ -1,0 +1,1 @@
+{"id": "hd-05", "repo": "maludb-os-helpdesk", "kind": "feature", "languages": ["sql", "plpgsql", "php"], "files_expected": 3, "summary": "hd_business_minutes_between(): the inverse of the business-hours clock as a PL/pgSQL migration, a PHP query function reading moments in the schedule's zone, and an ?elapsed=1 answer on the hours screen", "has_base_patch": false}

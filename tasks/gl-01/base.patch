@@ -1,0 +1,13 @@
+diff --git a/db/010_receivables.sql b/db/010_receivables.sql
+index 920c863..c35df58 100644
+--- a/db/010_receivables.sql
++++ b/db/010_receivables.sql
+@@ -443,7 +443,7 @@ BEGIN
+     SELECT COALESCE(sum(amount), 0) INTO applied FROM receipt_applications WHERE receipt_id = NEW.receipt_id AND invoice_id <> NEW.invoice_id;
+     IF applied + NEW.amount > r.amount THEN RAISE EXCEPTION 'Receipt % is %; % is already applied and % more would exceed it', r.number, r.amount, applied, NEW.amount; END IF;
+     SELECT COALESCE(sum(amount), 0) INTO applied FROM receipt_applications WHERE invoice_id = NEW.invoice_id AND receipt_id <> NEW.receipt_id;
+-    owed := i.total - i.amount_credited - applied;
++    owed := i.total - applied;
+     IF NEW.amount > owed THEN RAISE EXCEPTION 'Invoice % is owed %; applying % would overpay it', i.number, owed, NEW.amount; END IF;
+     RETURN NEW;
+ END$$;

@@ -1,0 +1,45 @@
+== the SQL function
+ok   Friday 16:30 → Monday 10:00 on Mon–Fri 09–17 is 90
+ok   inside one open period: 09:15 → 09:45 is 30
+ok   from before opening to after closing is the whole day: 480
+ok   entirely outside hours (evening → next morning before opening) is 0
+ok   a whole week, Monday 00:00 → Monday 00:00, is 2400
+ok   a weekend only is 0
+ok   the same instant is 0
+ok   to before from is 0, never negative
+ok   whole minutes, rounded down: 59 s is 0, 90 s is 1
+ok   seconds add up across days before rounding: 2 × 30 s is 1
+ok   NULL from or NULL to answers NULL
+ok   a NULL schedule is calendar minutes: 16:30 → 17:45 is 75
+ok   a NULL schedule over a weekend: 2880
+ok   an unknown schedule id is calendar minutes too (as hd_business_add_minutes treats it)
+ok   a schedule with no open hours is 0
+ok   a Saturday-only schedule: a whole week is 240
+ok   Chicago schedule: 15:00Z → 16:00Z on a Monday is the first local hour: 60
+ok   Chicago schedule: 09:00Z → 15:00Z is before local opening: 0
+ok   Chicago schedule across the DST weekend: Friday 16:30 CST → Monday 09:30 CDT is 60
+ok   Tokyo schedule: Sunday 23:00Z → Monday 01:30Z is Monday 08:00 → 10:30 JST: 90
+ok   split shift: 11:30 → 13:30 Berlin time skips the lunch hour: 60
+ok   split shift: a whole day is 420
+ok   a holiday counts nothing: Monday 16:00 → Wednesday 10:00 Chicago time around a Tuesday holiday is 120
+ok   a holiday on another schedule changes nothing here
+ok   it is the inverse of hd_business_add_minutes on the UTC schedule (n = 1, 59, 480, 481, 2400, 10000)
+ok   …and on the Chicago schedule with its holiday (n = 30, 500, 3000)
+ok   three years on Mon–Fri 09–17 (2024-01-01 → 2027-01-01) is 783 weekdays × 480
+ok   the answer does not depend on the session zone (Chicago schedule from a Tokyo session)
+ok   hd_business_add_minutes still answers as before
+== the hours screen's elapsed line
+ok   JSON: Friday 16:30 → Monday 10:00 on the default schedule: minutes = 90
+ok   JSON: the sentence is "90 business minutes between Friday 16:30 and Monday 10:00", from and to echoed
+ok   the moments are read in the SCHEDULE's zone: Monday 09:00 → 10:00 on the Chicago schedule is 60
+ok   …and on the Tokyo schedule: Monday 08:00 → 10:30 is 90
+ok   singular: "1 business minute between Monday 09:00 and Monday 09:01"
+ok   to before from: minutes = 0, "0 business minutes between …"
+ok   a moment left out: minutes null, "Pick two moments."
+ok   an unreadable moment: minutes null, "Those moments could not be read."
+ok   a browser (no JSON) gets just the sentence as text, no layout
+ok   an unknown schedule is still 404
+ok   support staff (no settings.manage) are refused: 403
+ok   the existing preview line still works
+ok   the hours screen itself still answers
+42 passed, 0 failed

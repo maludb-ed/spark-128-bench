@@ -1,0 +1,287 @@
+diff --git a/app/features/checklist/queries.php b/app/features/checklist/queries.php
+new file mode 100644
+index 0000000..ae67c2d
+--- /dev/null
++++ b/app/features/checklist/queries.php
+@@ -0,0 +1,78 @@
++<?php
++declare(strict_types=1);
++
++/** A ticket's checklist (db/017): reads through mcp_ticket_checklist_items (the queue's internals), writes to ticket_checklist_items inside the handler's transaction. */
++
++const CHECKLIST_MAX_ITEMS = 50;
++
++/** The items of a ticket the caller may see the internals of, in order. */
++function find_checklist(PDO $pdo, int $ticketId): array
++{
++    $st = $pdo->prepare('SELECT item_id, ticket_id, label, position, done, done_at, done_by, done_by_name FROM mcp_ticket_checklist_items WHERE ticket_id = :t ORDER BY position, item_id');
++    $st->execute(['t' => $ticketId]);
++    return array_map('checklist_cast', $st->fetchAll());
++}
++
++/** One item by id from the base table (the handler checks the ticket's visibility itself), or null. */
++function find_checklist_item(PDO $pdo, int $itemId): ?array
++{
++    $st = $pdo->prepare('SELECT i.id AS item_id, i.ticket_id, i.label, i.position, (i.done_at IS NOT NULL) AS done, i.done_at, i.done_by, m.display_name AS done_by_name
++                           FROM ticket_checklist_items i LEFT JOIN members m ON m.id = i.done_by WHERE i.id = :id');
++    $st->execute(['id' => $itemId]);
++    $r = $st->fetch();
++    return $r === false ? null : checklist_cast($r);
++}
++
++function checklist_cast(array $i): array
++{
++    foreach (['item_id', 'ticket_id', 'position', 'done_by'] as $k) {
++        $i[$k] = $i[$k] === null ? null : (int) $i[$k];
++    }
++    $i['done'] = (bool) $i['done'];
++    return $i;
++}
++
++/** Add a step at the end; answers its id. Refuses in words past the limit. */
++function add_checklist_item(PDO $pdo, int $ticketId, string $label, int $by): int
++{
++    $st = $pdo->prepare('SELECT count(*), COALESCE(max(position), 0) FROM ticket_checklist_items WHERE ticket_id = :t');
++    $st->execute(['t' => $ticketId]);
++    [$n, $last] = $st->fetch(PDO::FETCH_NUM);
++    if ((int) $n >= CHECKLIST_MAX_ITEMS) {
++        throw new DomainException('A checklist holds at most ' . CHECKLIST_MAX_ITEMS . ' items.');
++    }
++    $ins = $pdo->prepare('INSERT INTO ticket_checklist_items (ticket_id, label, position, created_by) VALUES (:t, :l, :p, :by) RETURNING id');
++    $ins->execute(['t' => $ticketId, 'l' => $label, 'p' => (int) $last + 1, 'by' => $by]);
++    return (int) $ins->fetchColumn();
++}
++
++/** Tick or untick a step. */
++function set_checklist_item_done(PDO $pdo, int $itemId, bool $done, int $by): void
++{
++    if ($done) {
++        $pdo->prepare('UPDATE ticket_checklist_items SET done_at = now(), done_by = :by WHERE id = :id')->execute(['by' => $by, 'id' => $itemId]);
++    } else {
++        $pdo->prepare('UPDATE ticket_checklist_items SET done_at = NULL, done_by = NULL WHERE id = :id')->execute(['id' => $itemId]);
++    }
++}
++
++/** [done, total] of a ticket, from the base table (inside a write). */
++function checklist_progress(PDO $pdo, int $ticketId): array
++{
++    $st = $pdo->prepare('SELECT count(*) FILTER (WHERE done_at IS NOT NULL), count(*) FROM ticket_checklist_items WHERE ticket_id = :t');
++    $st->execute(['t' => $ticketId]);
++    [$d, $n] = $st->fetch(PDO::FETCH_NUM);
++    return ['done' => (int) $d, 'total' => (int) $n];
++}
++
++function present_checklist_item(array $i): array
++{
++    return ['item_id' => $i['item_id'], 'label' => $i['label'], 'position' => $i['position'], 'done' => $i['done'], 'done_at' => json_ts($i['done_at']),
++            'done_by' => $i['done_by'] === null ? null : ['member_id' => $i['done_by'], 'name' => $i['done_by_name']]];
++}
++
++/** The JSON shape of a whole checklist: items, done, total. */
++function present_checklist(array $items): array
++{
++    return ['items' => array_map('present_checklist_item', $items), 'done' => count(array_filter($items, static fn (array $i): bool => $i['done'])), 'total' => count($items)];
++}
+diff --git a/app/features/tickets/present.php b/app/features/tickets/present.php
+index 7fdea94..f0f8dca 100644
+--- a/app/features/tickets/present.php
++++ b/app/features/tickets/present.php
+@@ -118,6 +118,9 @@ function history_sentence(array $r): string
+         case 'ticket.spam': return $who . ' marked it as spam';
+         case 'ticket.log_time': return $who . ' logged ' . (int) ($a['minutes'] ?? 0) . ' minutes';
+         case 'ticket.time_delete': return $who . ' removed a time entry';
++        case 'ticket.checklist_add': return $who . ' added the step “' . ($a['label'] ?? '') . '”';
++        case 'ticket.checklist_done': return $who . ' ticked “' . ($a['label'] ?? '') . '”';
++        case 'ticket.checklist_undone': return $who . ' unticked “' . ($a['label'] ?? '') . '”';
+         case 'ticket.attach': return $who . ' attached ' . ($a['filename'] ?? 'a file');
+         case 'ticket.attachment_delete': return $who . ' removed an attachment';
+         case 'ticket.secure_link_rotate': return $who . ' rotated the secure link';
+@@ -130,8 +133,9 @@ function history_sentence(array $r): string
+     }
+ }
+ 
+-/** Is this history row an internal (notes, dispatches, time, SLA, rules)? A requester-only caller never sees it. */
++/** Is this history row an internal (notes, dispatches, time, SLA, rules, the checklist)? A requester-only caller never sees it. */
+ function history_is_internal(array $r): bool
+ {
+-    return in_array($r['action'], ['ticket.note', 'ticket.dispatch', 'ticket.log_time', 'ticket.time_delete', 'ticket.sla_warning', 'ticket.sla_breach', 'rule.fire', 'ticket.secure_link_rotate', 'ticket.spam'], true);
++    return in_array($r['action'], ['ticket.note', 'ticket.dispatch', 'ticket.log_time', 'ticket.time_delete', 'ticket.sla_warning', 'ticket.sla_breach', 'rule.fire', 'ticket.secure_link_rotate', 'ticket.spam',
++        'ticket.checklist_add', 'ticket.checklist_done', 'ticket.checklist_undone'], true);
+ }
+diff --git a/app/views/tickets/partials/checklist.php b/app/views/tickets/partials/checklist.php
+new file mode 100644
+index 0000000..7c14291
+--- /dev/null
++++ b/app/views/tickets/partials/checklist.php
+@@ -0,0 +1,19 @@
++<?php /** A ticket's checklist card (the queue's internals). Data: t, items, work, here */ $id = (int) $t['ticket_id']; $done = count(array_filter($items, static fn (array $i): bool => $i['done'])); ?>
++<div class="card mb-3" id="ticket-checklist"><div class="card-body">
++    <div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0">Checklist</h6><span class="fs-12 text-muted" id="ticket-checklist-progress"><?= $done ?> of <?= count($items) ?> done</span></div>
++    <?php if ($items === []): ?><div class="fs-12 text-muted" id="ticket-checklist-empty">No steps yet.</div><?php endif; ?>
++    <?php foreach ($items as $i): ?>
++    <div class="d-flex align-items-center gap-2 py-1 border-bottom checklist-item<?= $i['done'] ? ' done' : '' ?>" id="ticket-checklist-item-<?= (int) $i['item_id'] ?>">
++        <?php if ($work): ?><form method="post" action="/tickets/checklist/toggle.php" hx-post="/tickets/checklist/toggle.php" hx-target="#flash"><?= csrf_field() ?><input type="hidden" name="item" value="<?= (int) $i['item_id'] ?>"><input type="hidden" name="done" value="<?= $i['done'] ? 'no' : 'yes' ?>"><input type="hidden" name="return_to" value="<?= e($here) ?>">
++            <button type="submit" class="btn btn-sm btn-light btn-touch" id="ticket-checklist-item-<?= (int) $i['item_id'] ?>-toggle-btn" aria-label="<?= $i['done'] ? 'Untick' : 'Tick' ?> <?= e($i['label']) ?>"><i class="<?= $i['done'] ? 'feather-check-square' : 'feather-square' ?>"></i></button></form>
++        <?php else: ?><i class="<?= $i['done'] ? 'feather-check-square' : 'feather-square' ?>"></i><?php endif; ?>
++        <span class="fs-12 <?= $i['done'] ? 'text-muted text-decoration-line-through' : '' ?>"><?= e($i['label']) ?></span>
++        <?php if ($i['done'] && $i['done_by_name'] !== null): ?><span class="fs-11 text-muted ms-auto"><?= e($i['done_by_name']) ?></span><?php endif; ?>
++    </div>
++    <?php endforeach; ?>
++    <?php if ($work): ?>
++    <form method="post" action="/tickets/checklist/add.php" hx-post="/tickets/checklist/add.php" hx-target="#flash" class="d-flex gap-1 mt-2" id="ticket-checklist-add-form"><?= csrf_field() ?><input type="hidden" name="ticket" value="<?= $id ?>"><input type="hidden" name="return_to" value="<?= e($here) ?>">
++        <input type="text" name="label" id="ticket-checklist-add-form-field-label" class="form-control form-control-sm" maxlength="200" required placeholder="Add a step" aria-label="Step">
++        <button type="submit" class="btn btn-sm btn-primary btn-touch" id="ticket-checklist-add-btn">Add</button></form>
++    <?php endif; ?>
++</div></div>
+diff --git a/app/views/tickets/view.php b/app/views/tickets/view.php
+index 687c061..84f37c3 100644
+--- a/app/views/tickets/view.php
++++ b/app/views/tickets/view.php
+@@ -1,4 +1,4 @@
+-<?php /** One ticket (screen `ticket-view`). Data: t, facts, conversation, moves, requester, history, internals, work, own, note, assignees, queues, pending, members, types, categories, fieldDefs, tz, here, notice, settings */
++<?php /** One ticket (screen `ticket-view`). Data: t, facts, conversation, moves, requester, history, checklist, internals, work, own, note, assignees, queues, pending, members, types, categories, fieldDefs, tz, here, notice, settings */
+ $id = (int) $facts['ticket_id']; $sla = $t['sla_state']; $isNew = $facts['status_category'] === 'new'; ?>
+ <?= view('shared/header.php', ['id' => 'ticket-view', 'title' => $t['number'] . ' ' . $t['subject'], 'crumbs' => [['Home', '/'], [$internals ? 'Inbox' : 'My tickets', $internals ? '/inbox' : '/my-tickets'], [$t['number'], null]], 'back' => back_link() ?? ($internals ? ['/inbox', 'Inbox'] : ['/my-tickets', 'My tickets']),
+     'action' => $work ? hx_link(with_back('/tickets/' . $id . '/edit', $here), '<i class="feather-edit-2 me-1"></i>Edit', 'btn btn-light btn-touch', 'id="ticket-view-edit-btn"') : '']) ?>
+@@ -41,6 +41,7 @@ $id = (int) $facts['ticket_id']; $sla = $t['sla_state']; $isNew = $facts['status
+             <?php if ($work): ?><?= view('tickets/partials/fields-panel.php', ['t' => $t, 'facts' => $facts, 'moves' => $moves, 'assignees' => $assignees, 'queues' => $queues, 'types' => $types, 'categories' => $categories, 'fieldDefs' => $fieldDefs, 'tz' => $tz, 'here' => $here]) ?>
+             <?php elseif ($internals): ?><div class="card mb-3" id="ticket-fields"><div class="card-body"><?= view('tickets/partials/sla-strip.php', ['t' => $t, 'tz' => $tz]) ?></div></div><?php endif; ?>
+             <?= view('tickets/partials/requester-card.php', ['t' => $t, 'facts' => $facts, 'requester' => $requester, 'internals' => $internals, 'work' => $work, 'own' => $own, 'here' => $here]) ?>
++            <?php if ($internals): ?><?= view('tickets/partials/checklist.php', ['t' => $t, 'items' => $checklist, 'work' => $work && $facts['status_category'] !== 'closed', 'here' => $here]) ?><?php endif; ?>
+             <?php if ($internals): ?><?= view('tickets/partials/links.php', ['t' => $t, 'facts' => $facts, 'work' => $work, 'here' => $here]) ?><?php endif; ?>
+             <?php if (has_right('tickets.manage') && $facts['status_category'] !== 'closed'): ?>
+             <div class="d-flex gap-1 mb-3" id="ticket-manage">
+diff --git a/db/017_ticket_checklist.sql b/db/017_ticket_checklist.sql
+new file mode 100644
+index 0000000..feea605
+--- /dev/null
++++ b/db/017_ticket_checklist.sql
+@@ -0,0 +1,29 @@
++-- 017: a ticket's CHECKLIST — the working steps support staff tick off on a ticket ("order the part", "call back"). Additive:
++--   * ticket_checklist_items — one row a step, in the order added; done_at / done_by say who ticked it and when;
++--   * mcp_ticket_checklist_items — the read view: the queue's internals, like time entries and notes (hd_can_see_internals);
++--     a requester never sees a checklist.
++-- Its history is the activity log (ticket.checklist_add / _done / _undone) — no events table.
++BEGIN;
++
++CREATE TABLE ticket_checklist_items (
++    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++    ticket_id   bigint NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
++    label       text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 200),
++    position    integer NOT NULL DEFAULT 1,
++    done_at     timestamptz,
++    done_by     bigint REFERENCES members(id) ON DELETE SET NULL,
++    created_by  bigint REFERENCES members(id) ON DELETE SET NULL,
++    created_at  timestamptz NOT NULL DEFAULT now()
++);
++CREATE INDEX ticket_checklist_items_ticket_idx ON ticket_checklist_items (ticket_id, position);
++
++CREATE OR REPLACE VIEW mcp_ticket_checklist_items WITH (security_barrier = true) AS
++SELECT i.id AS item_id, i.ticket_id, i.label, i.position, (i.done_at IS NOT NULL) AS done, i.done_at, i.done_by, m.display_name AS done_by_name,
++       i.created_by, i.created_at
++  FROM ticket_checklist_items i LEFT JOIN members m ON m.id = i.done_by
++ WHERE i.ticket_id IN (SELECT t.ticket_id FROM mcp_tickets t WHERE (SELECT hd_can_see_internals(t.ticket_id)));
++
++GRANT SELECT, INSERT, UPDATE, DELETE ON ticket_checklist_items TO helpdesk_rw;
++GRANT SELECT ON mcp_ticket_checklist_items TO helpdesk_rw, helpdesk_records_ro;
++
++COMMIT;
+diff --git a/html/tickets/checklist/add.php b/html/tickets/checklist/add.php
+new file mode 100644
+index 0000000..2ac3dea
+--- /dev/null
++++ b/html/tickets/checklist/add.php
+@@ -0,0 +1,26 @@
++<?php
++declare(strict_types=1);
++/** Action `checklist_add` (log `ticket.checklist_add`: after.item_id, label): work; ticket, label (1–200 characters); at most 50 steps a ticket; never on a closed ticket. */
++require_once dirname(__DIR__, 3) . '/app/features/tickets/handler.php';
++require_once dirname(__DIR__, 3) . '/app/features/checklist/queries.php';
++hd_handler_begin();
++$pdo = db();
++$me = (int) current_member_id();
++$t = ticket_from_request($pdo);
++require_work($t);
++if ($t['status_category'] === 'closed') {
++    refuse(422, $t['number'] . ' is closed.');
++}
++$label = (string) req_val('label');
++if ($label === '' || mb_strlen($label) > 200) {
++    hd_refuse_fields(['label' => 'Name the step (up to 200 characters).']);
++}
++$r = hd_guard($pdo, static function () use ($pdo, $me, $t, $label): array {
++    $pdo->beginTransaction();
++    $id = add_checklist_item($pdo, $t['ticket_id'], $label, $me);
++    ticket_log($pdo, $t, 'ticket.checklist_add', ['after' => ['item_id' => $id, 'label' => $label]]);
++    $progress = checklist_progress($pdo, $t['ticket_id']);
++    $pdo->commit();
++    return [$id, $progress];
++});
++ticket_done($t, 'Added the step “' . $label . '” to ' . $t['number'], ['item_id' => $r[0], 'checklist' => $r[1]], 'saved');
+diff --git a/html/tickets/checklist/toggle.php b/html/tickets/checklist/toggle.php
+new file mode 100644
+index 0000000..f1353a8
+--- /dev/null
++++ b/html/tickets/checklist/toggle.php
+@@ -0,0 +1,30 @@
++<?php
++declare(strict_types=1);
++/** Action `checklist_toggle` (log `ticket.checklist_done` / `ticket.checklist_undone`: after.item_id, label): work; item; done (yes/no — left out, it flips). The same state again changes nothing and logs nothing. */
++require_once dirname(__DIR__, 3) . '/app/features/tickets/handler.php';
++require_once dirname(__DIR__, 3) . '/app/features/checklist/queries.php';
++hd_handler_begin();
++$pdo = db();
++$me = (int) current_member_id();
++$itemId = request_integer('item') ?? request_integer('item_id') ?? refuse(422, 'Say which step.');
++$item = find_checklist_item($pdo, $itemId) ?? refuse(404, 'Checklist item not found.');
++if (!can_see_ticket($item['ticket_id'])) {
++    refuse(404, 'Checklist item not found.');
++}
++$t = ticket_load($pdo, $item['ticket_id']);
++require_work($t);
++if ($t['status_category'] === 'closed') {
++    refuse(422, $t['number'] . ' is closed.');
++}
++$done = hd_yes('done', !$item['done']);
++$progress = hd_guard($pdo, static function () use ($pdo, $me, $t, $item, $done): array {
++    $pdo->beginTransaction();
++    if ($done !== $item['done']) {
++        set_checklist_item_done($pdo, $item['item_id'], $done, $me);
++        ticket_log($pdo, $t, $done ? 'ticket.checklist_done' : 'ticket.checklist_undone', ['after' => ['item_id' => $item['item_id'], 'label' => $item['label']]]);
++    }
++    $progress = checklist_progress($pdo, $t['ticket_id']);
++    $pdo->commit();
++    return $progress;
++});
++ticket_done($t, ($done ? 'Ticked' : 'Unticked') . ' “' . $item['label'] . '” on ' . $t['number'], ['item_id' => $item['item_id'], 'done' => $done, 'checklist' => $progress], 'saved');
+diff --git a/html/tickets/view.php b/html/tickets/view.php
+index 478ed9a..e95349b 100644
+--- a/html/tickets/view.php
++++ b/html/tickets/view.php
+@@ -2,6 +2,7 @@
+ declare(strict_types=1);
+ /** /tickets/{id} — one ticket (screen `ticket-view`): the conversation and composer, the fields, the requester card, followers, links, time, SLA, the timeline. A ticket the caller may not see is "Ticket not found." */
+ require_once dirname(__DIR__, 2) . '/app/features/tickets/handler.php';
++require_once dirname(__DIR__, 2) . '/app/features/checklist/queries.php';
+ require_login();
+ require_human();
+ $pdo = db();
+@@ -16,15 +17,16 @@ $conversation = ticket_conversation($pdo, $id, $internals);
+ $moves = ticket_allowed_moves($pdo, $id);
+ $requester = requester_summary($pdo, $facts['requester_id']) ?? ['requester_id' => $facts['requester_id'], 'kind' => $facts['requester_kind'], 'display_name' => $facts['requester_name'], 'organization_id' => null, 'organization_name' => null, 'email' => null, 'phone' => null, 'notes' => null, 'support_tier' => null, 'last_tickets' => []];
+ $history = ticket_history($pdo, $id);
++$checklist = $internals ? find_checklist($pdo, $id) : [];
+ log_activity($pdo, 'screen.view', null, null, ['screen' => 'ticket-view', 'ticket_id' => $id, 'queue_id' => $facts['queue_id'], 'after' => ['ticket_id' => $id]]);
+ $pdo->prepare('UPDATE notifications SET read_at = now() WHERE member_id = :m AND ticket_id = :t AND read_at IS NULL')->execute(['m' => (int) current_member_id(), 't' => $id]);   // slice 7: opening the ticket reads its notices
+ if (wants_json()) {
+     respond_screen(['ticket' => present_ticket($t, $internals), 'conversation' => array_map('present_message', $conversation), 'moves' => array_map('present_move', $moves),
+         'requester' => present_requester_brief(($internals ? $requester : ['email' => null, 'phone' => null] + $requester) + ['ticket_count' => $requester['ticket_count'] ?? 0]) + ['organization' => $requester['organization_name'], 'notes' => $internals ? ($requester['notes'] ?? null) : null],   // the address and notes: this queue's holders only
+         'history' => array_values(array_map(static fn (array $r): array => ['at' => json_ts($r['occurred_at']), 'action' => $r['action'], 'words' => history_sentence($r), 'source' => $r['source']], array_filter($history, static fn (array $r): bool => $internals || !history_is_internal($r)))),
+-        'articles' => $work ? ticket_articles($pdo, $id, kb_visible_filter(current_member())) : [], 'may' => ['work' => $work, 'note' => $note, 'own' => $own, 'internals' => $internals]]);
++        'articles' => $work ? ticket_articles($pdo, $id, kb_visible_filter(current_member())) : [], 'checklist' => present_checklist($checklist), 'may' => ['work' => $work, 'note' => $note, 'own' => $own, 'internals' => $internals]]);
+ }
+-$data = ['t' => $t, 'facts' => $facts, 'conversation' => $conversation, 'moves' => $moves, 'requester' => $requester, 'history' => $history, 'internals' => $internals, 'work' => $work, 'own' => $own, 'note' => $note,
++$data = ['t' => $t, 'facts' => $facts, 'conversation' => $conversation, 'moves' => $moves, 'requester' => $requester, 'history' => $history, 'checklist' => $checklist, 'internals' => $internals, 'work' => $work, 'own' => $own, 'note' => $note,
+          'assignees' => $work ? queue_assignees($pdo, $facts['queue_id']) : [], 'queues' => $work ? find_queues($pdo) : [], 'pending' => pending_attachments($pdo, $id, (int) current_member_id()),
+          'members' => $note ? find_assignable_members($pdo) : [], 'types' => $work ? find_types($pdo) : [], 'categories' => $work ? find_category_tree($pdo) : [], 'fieldDefs' => $work ? fields_for($pdo, 'ticket', $facts['type_id']) : [],
+          'articles' => $work ? ticket_articles($pdo, $id, kb_visible_filter(current_member())) : [], 'tz' => member_timezone(), 'here' => here_url(), 'notice' => hd_notice($_GET['notice'] ?? null, ['saved' => ['success', 'Saved.'], 'sent' => ['success', 'Sent.'], 'noted' => ['success', 'Noted.'], 'merged' => ['success', 'Merged.'], 'attached' => ['success', 'Attached — it goes with your next message.']])];

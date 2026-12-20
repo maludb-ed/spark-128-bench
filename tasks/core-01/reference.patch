@@ -1,0 +1,13 @@
+diff --git a/app/features/aiops/statements.php b/app/features/aiops/statements.php
+index 51ecad2..ec29634 100644
+--- a/app/features/aiops/statements.php
++++ b/app/features/aiops/statements.php
+@@ -101,7 +101,7 @@ function rollup_ai_period(PDO $pdo, string $start, string $end): array
+              WHERE (pl.occurred_at >= :s::date AND pl.occurred_at < :e::date + 1)
+                 OR EXISTS (SELECT 1 FROM ai_periods cp
+                             WHERE cp.status = 'closed' AND cp.period_start < :s::date
+-                              AND pl.occurred_at BETWEEN cp.period_start AND cp.period_end
++                              AND pl.occurred_at >= cp.period_start AND pl.occurred_at < cp.period_end + 1
+                               AND pl.id > coalesce(cp.ledger_high_water, 0))
+              GROUP BY pl.provider, pl.model_id, pl.agent_member_id, pl.application_id, pl.currency
+             RETURNING call_count, late_calls");

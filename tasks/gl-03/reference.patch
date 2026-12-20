@@ -1,0 +1,23 @@
+diff --git a/app/money_math.php b/app/money_math.php
+index 88222cd..243244a 100644
+--- a/app/money_math.php
++++ b/app/money_math.php
+@@ -11,13 +11,14 @@ function m_cents(string|int|float|null $v): int
+     if ($s === '') {
+         return 0;
+     }
+-    [$i, $f] = array_pad(explode('.', ltrim($s, '+'), 2), 2, '');
+-    $whole = (int) ($i === '' || $i === '-' ? '0' : $i);
+-    $c = abs($whole) * 100 + (int) str_pad(substr($f, 0, 2), 2, '0');
++    $neg = str_starts_with($s, '-');
++    $s = ltrim($s, '+-');
++    [$i, $f] = array_pad(explode('.', $s, 2), 2, '');
++    $c = ((int) ($i === '' ? '0' : $i)) * 100 + (int) str_pad(substr($f, 0, 2), 2, '0');
+     if (strlen($f) > 2 && (int) $f[2] >= 5) {
+         $c++;
+     }
+-    return $whole < 0 ? -$c : $c;
++    return $neg ? -$c : $c;
+ }
+ 
+ function m_str(int $cents): string

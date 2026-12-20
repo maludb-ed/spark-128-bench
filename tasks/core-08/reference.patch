@@ -1,0 +1,120 @@
+diff --git a/bin/install_default_applications.sh b/bin/install_default_applications.sh
+index 1d0d2c9..9fddb24 100755
+--- a/bin/install_default_applications.sh
++++ b/bin/install_default_applications.sh
+@@ -6,19 +6,89 @@
+ # member role at write and its declared agents hired (the owner's rule for the defaults: hired on install,
+ # not merely proposed). Run as root on the kernel host.
+ #
+-#   sudo bin/install_default_applications.sh [<source>] [--by <super-admin email>] [--domain <domain>] [--scheme http|https]
++#   sudo bin/install_default_applications.sh [<source>] [--plan] [--only <keys>] [--skip <keys>]
++#                                            [--by <super-admin email>] [--domain <domain>] [--scheme http|https]
+ #
+ # Every application of the OS lives under github.com/maludb as maludb-os-<catalog_key> (the kernel itself is
+ # maludb-os-core). <source> is a git URL prefix — by default https://github.com/maludb, so the defaults come
+ # straight from GitHub — or a directory holding the repositories as maludb-os-<key>/ or <key>/ (a server
+-# that keeps local clones, as this one does under /srv/apps). Every other option is passed to app_install.php
+-# as it is. An application already installed is reconciled, not reinstalled.
++# that keeps local clones, as this one does under /srv/apps). An application already installed is reconciled,
++# not reinstalled.
++#
++#   --plan          read-only: app_install.php plan instead of apply, for each application (root is not needed)
++#   --only <keys>   only these of the defaults (comma-separated catalog keys), still in the defaults' order
++#   --skip <keys>   all but these
++#   -h, --help      this text
++#
++# Every other option is passed to app_install.php as it is. One application failing does not stop the others:
++# each is tried, a summary says how each went, and the exit status is 1 when any failed (2 for a bad command line).
+ set -euo pipefail
+ K=$(cd "$(dirname "$0")/.." && pwd)
+ SRC=https://github.com/maludb
+-if [[ $# -gt 0 && "$1" != --* ]]; then SRC=$1; shift; fi
+ DEFAULTS=(hr projects helpdesk spaces)
++
++usage() {
++    cat <<USAGE
++Usage: sudo bin/install_default_applications.sh [<source>] [--plan] [--only <keys>] [--skip <keys>] [app_install.php options]
++
++Installs the default applications (${DEFAULTS[*]}) with bin/app_install.php, in that order.
++  <source>        a git URL prefix (default https://github.com/maludb) or a directory of repositories
++  --plan          read-only: run app_install.php plan instead of apply
++  --only <keys>   only these default applications (comma-separated), in the defaults' order
++  --skip <keys>   every default application but these (comma-separated)
++  -h, --help      show this text
++Every other option (--by, --domain, --scheme, ...) is passed to app_install.php unchanged.
++Exit status: 0 when nothing failed, 1 when an application failed, 2 for a bad command line.
++USAGE
++}
++bad() { echo "install_default_applications: $1" >&2; exit 2; }
++
++# keys_of <option> <comma list>: each key on its own line, or exit 2 for an empty list or a key that is not a default.
++keys_of() {
++    local opt=$1 list=$2 k d known
++    [[ -n "$list" ]] || bad "$opt needs a comma-separated list of applications (${DEFAULTS[*]})"
++    local IFS=,
++    for k in $list; do
++        known=0
++        for d in "${DEFAULTS[@]}"; do [[ "$d" == "$k" ]] && known=1; done
++        [[ $known -eq 1 ]] || bad "$opt: '$k' is not a default application (${DEFAULTS[*]})"
++        echo "$k"
++    done
++}
++
++if [[ $# -gt 0 && "$1" != -* ]]; then SRC=$1; shift; fi
++MODE=apply
++ONLY=""; SKIP=""; HAVE_ONLY=0
++PASS=()
++while [[ $# -gt 0 ]]; do
++    case "$1" in
++        -h|--help) usage; exit 0 ;;
++        --plan) MODE=plan; shift ;;
++        --only|--skip)
++            [[ $# -ge 2 && "$2" != --* ]] || bad "$1 needs a comma-separated list of applications (${DEFAULTS[*]})"
++            if [[ "$1" == --only ]]; then ONLY="$ONLY,$2"; HAVE_ONLY=1; else SKIP="$SKIP,$2"; fi
++            shift 2 ;;
++        --only=*) ONLY="$ONLY,${1#--only=}"; HAVE_ONLY=1; shift ;;
++        --skip=*) SKIP="$SKIP,${1#--skip=}"; shift ;;
++        *) PASS+=("$1"); shift ;;
++    esac
++done
++ONLY=${ONLY#,}; SKIP=${SKIP#,}
++only_keys=""; skip_keys=""
++if [[ $HAVE_ONLY -eq 1 ]]; then only_keys=$(keys_of --only "$ONLY") || exit 2; fi
++if [[ -n "$SKIP" ]]; then skip_keys=$(keys_of --skip "$SKIP") || exit 2; fi
++
++SELECTED=()
+ for key in "${DEFAULTS[@]}"; do
++    if [[ $HAVE_ONLY -eq 1 ]] && ! grep -qx "$key" <<<"$only_keys"; then continue; fi
++    if [[ -n "$skip_keys" ]] && grep -qx "$key" <<<"$skip_keys"; then continue; fi
++    SELECTED+=("$key")
++done
++[[ ${#SELECTED[@]} -gt 0 ]] || bad "nothing to install: --only and --skip leave no application"
++
++SUMMARY=()
++FAILED=0
++for key in "${SELECTED[@]}"; do
+     if [[ "$SRC" =~ ^(https?://|git@|ssh://) ]]; then
+         repo="${SRC%/}/maludb-os-${key}.git"
+     elif [[ -f "${SRC%/}/maludb-os-${key}/maludb-os.json" ]]; then
+@@ -27,8 +97,20 @@ for key in "${DEFAULTS[@]}"; do
+         repo="${SRC%/}/${key}"
+     else
+         echo "install_default_applications: no repository for ${key} under ${SRC} (looked for maludb-os-${key}/ and ${key}/) — skipped" >&2
++        SUMMARY+=("${key}: skipped (no repository)")
+         continue
+     fi
+     echo "== ${key} from ${repo}"
+-    php "$K/bin/app_install.php" apply "$repo" --hire-agents --grant-standing-departments "$@"
++    rc=0
++    php "$K/bin/app_install.php" "$MODE" "$repo" --hire-agents --grant-standing-departments ${PASS[@]+"${PASS[@]}"} || rc=$?
++    if [[ $rc -eq 0 ]]; then
++        if [[ "$MODE" == plan ]]; then SUMMARY+=("${key}: planned"); else SUMMARY+=("${key}: installed"); fi
++    else
++        echo "install_default_applications: ${key} failed (app_install.php ${MODE} exited ${rc}) — carrying on with the next application" >&2
++        SUMMARY+=("${key}: failed (exit ${rc})")
++        FAILED=1
++    fi
+ done
++echo "== summary"
++printf '%s\n' "${SUMMARY[@]}"
++exit $FAILED

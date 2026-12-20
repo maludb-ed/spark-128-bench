@@ -1,0 +1,60 @@
+{
+ "model": "glimmer-nvfp4",
+ "base": "http://127.0.0.1:8006/v1",
+ "no_think": false,
+ "started": "2026-12-20 13:59:45",
+ "prompt_sizes": [
+  {
+   "target": 2000,
+   "prompt_tokens": 2266,
+   "cold_ttft_s": 1.006,
+   "cold_prefill_tps": 2252.5,
+   "warm_ttft_s": 0.315,
+   "warm_cached_tokens": null,
+   "decode_tps_at_depth": 14.96
+  },
+  {
+   "target": 30000,
+   "prompt_tokens": 26777,
+   "cold_ttft_s": 9.888,
+   "cold_prefill_tps": 2708.0,
+   "warm_ttft_s": 0.369,
+   "warm_cached_tokens": null,
+   "decode_tps_at_depth": 14.65
+  }
+ ],
+ "content": [
+  {
+   "task": "php_code",
+   "ttft_s": 0.329,
+   "total_s": 49.019,
+   "completion_tokens": 700,
+   "decode_tps": 14.38,
+   "reasoning_chars": 3071,
+   "error": null
+  },
+  {
+   "task": "plpgsql",
+   "ttft_s": 0.308,
+   "total_s": 48.998,
+   "completion_tokens": 700,
+   "decode_tps": 14.38,
+   "reasoning_chars": 2945,
+   "error": null
+  },
+  {
+   "task": "prose",
+   "ttft_s": 0.301,
+   "total_s": 48.972,
+   "completion_tokens": 700,
+   "decode_tps": 14.38,
+   "reasoning_chars": 2792,
+   "error": null
+  }
+ ],
+ "tool": {
+  "tool_calls": "read_file{\"path\": \"lib/auth.php\", \"start_line\": 40}",
+  "text": "Opening `lib/auth.php` at line 40.",
+  "error": null
+ }
+}

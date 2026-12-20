@@ -1,0 +1,50 @@
+ok   app/features/kb/markdown.php has no syntax error
+ok   md_render() and md_inline() exist
+ok   unchanged: heading and paragraph
+ok   unchanged: h2 h3 and four hashes
+ok   unchanged: unordered list
+ok   unchanged: ordered list
+ok   unchanged: fenced code keeps pipes, tildes and brackets literally
+ok   unchanged: blockquote
+ok   unchanged: horizontal rules
+ok   unchanged: links and images
+ok   unchanged: raw html is escaped
+ok   unchanged: paragraph line breaks
+ok   unchanged: a single pipe in prose is prose
+ok   unchanged: a single tilde pair is prose
+ok   unchanged: crlf input
+ok   unchanged: empty input
+ok   unchanged: brackets in a normal list item
+ok   new: strike: ~~gone~~
+ok   new: strike: two on a line, with bold inside
+ok   new: strike: spaces inside the marks are not strikethrough
+ok   new: strike: single tildes are not
+ok   new: strike: content is escaped
+ok   new: strike: inside a heading and a list item
+ok   new: task list: unchecked and checked
+ok   new: task list: mixed with plain items, inline marks in the text
+ok   new: task list: in an ordered list
+ok   new: task list: needs text after the box
+ok   new: task list: the box must be exactly [ ] or [x]
+ok   new: task list: text is escaped
+ok   new: table: simple
+ok   new: table: alignment left default, :-- left, :-: center, --: right
+ok   new: table: without outer pipes
+ok   new: table: inline marks and escaping in cells
+ok   new: table: an escaped pipe stays in the cell
+ok   new: table: a short row is padded, a long row is cut
+ok   new: table: header only (no body rows)
+ok   new: table: ends at a blank line; a paragraph follows
+ok   new: table: ends at a line without a pipe
+ok   new: table: directly after paragraph text
+ok   new: table: no delimiter row means no table
+ok   new: table: a delimiter with the wrong number of cells means no table
+ok   new: table: a delimiter cell must be dashes with optional colons
+ok   new: table: empty cells
+ok   new: table: one-dash delimiters and extra spaces
+ok   new: table: two tables separated by a blank line
+ok   new: table: inside a blockquote
+ok   new: everything together
+ok   a long document (300 tables and task lists) renders in under 2 s
+ok   article_summary() still works
+49 passed, 0 failed

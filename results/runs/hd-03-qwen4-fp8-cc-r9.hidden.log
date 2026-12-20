@@ -1,0 +1,20 @@
+ok   fixture: created_at is kept as written
+ok   UTC: a one-day period (from = to) counts that whole day: 00:00:00, noon and 23:59:59
+ok   UTC: the period's last day is included (Mar 9 → Mar 10 = 6 tickets)
+ok   UTC: the day after the period is not (Mar 1 → Mar 9 = 3; midnight of Mar 10 belongs to Mar 10)
+ok   UTC: the period's first day starts at 00:00:00 (Mar 11 → Mar 11 = 2)
+ok   UTC: the JSON names the period: from, to, days = 1, timezone
+ok   UTC: grouped by day, the last day has its own row with its count
+ok   UTC: tickets solved on the last day count in the resolution report
+ok   UTC: the volume report's Solved column counts the last day too
+ok   UTC: the CSV export of a one-day period carries the same count
+ok   UTC: with no dates the period is the last 30 days and includes today
+ok   a period in the wrong order is still refused (422)
+ok   a period of 366 days is allowed, 367 is refused
+ok   New York: Mar 10 is the local day (04:00Z → 04:00Z): late-evening local tickets are in, the UTC-midnight one of the evening before is out
+ok   New York: the JSON names the business zone
+ok   New York: the 23-hour day of the spring DST change (Mar 8) ends at local midnight, not 24 h after it began
+ok   New York: the 25-hour day of the autumn DST change (Nov 1) includes its last hour
+ok   New York: a range ending on the DST day (Mar 1 → Mar 8)
+ok   Tokyo: Mar 10 is 15:00Z the day before → 15:00Z
+19 passed, 0 failed

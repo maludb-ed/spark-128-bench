@@ -1,0 +1,35 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== mcp_unapplied_credits
+FAIL the columns (got: [], wanted: ["amount","applied","currency","customer_id","customer_name","document_date","document_id","kind","number","unapplied"])
+FAIL Acme: two receipts and two credit notes with something left; the fully applied ones are not listed (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: ...ind, document_id, amount, applied, unapplied FROM mcp_unappl... ^)
+FAIL beta: the one live receipt; the void receipt, the draft and the void credit note are not listed (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: ...ind, document_id, amount, applied, unapplied FROM mcp_unappl... ^)
+FAIL a row carries the document's number, date, customer and currency (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: ...t_date, customer_id, customer_name, currency FROM mcp_unappl... ^)
+FAIL a credit note's date is its issue date and its amount its total (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: ...FROM credit_notes WHERE id = $1) AS is_total FROM mcp_unappl... ^)
+FAIL six documents in all; a customer with nothing left is absent (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: SELECT count(*) FROM mcp_unapplied_credits ^)
+FAIL every row: unapplied = amount − applied > 0 (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: SELECT count(*) FROM mcp_unapplied_credits WHERE unapplied <... ^)
+FAIL nobody (no acting member) reads no row (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: SELECT count(*) FROM mcp_unapplied_credits ^)
+FAIL it is a security-barrier view, readable by the application and the records server (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist)
+== GET /reports/unapplied-credits as JSON
+FAIL 200; report and title (got: [404,null,null], wanted: [200,"unapplied-credits","Unapplied credits"])
+FAIL data.rows: by customer (case-blind), then date — Acme's four, beta's one, Gamma's one (got: [], wanted: [["SMOKE Acme","2026-02-10","receipt",1,"200.00"],["SMOKE Acme","2026-02-15","credit_note",1,"50.00"],["SMOKE Acme","2026-02-20","receipt",2,"300.00"],["SMOKE Acme","2026-02-20","credit_note",2,"80.00"],["SMOKE beta","2026-01-05","receipt",4,"75.25"],["SMOKE Gamma","2026-03-05","receipt",6,"40.00"]])
+FAIL a row carries number, customer_id, currency (trimmed), amount and applied; ids are integers (got: [null,null,null,null,null,null], wanted: ["RCT-000001",1,1,"USD","1200.00","1000.00"])
+FAIL data.totals: one per currency in currency order — EUR 40.00 (1 document), USD 705.25 (5 documents) (got: [], wanted: [["EUR","40.00",1],["USD","705.25",5]])
+FAIL …with the amounts and what was applied summed too (USD: 1,805.25 and 1,100.00) (got: [null,null], wanted: ["1805.25","1100.00"])
+FAIL tables: one per currency (EUR, USD), each ending in a total row with the unapplied total last (got: [], wanted: [["EUR",2,"total","40.00"],["USD",6,"total","705.25"]])
+FAIL …a document row names the customer and the document's number, shows amount, applied and unapplied, and links to the document (got: [false,false,[],null], wanted: [true,true,["1200.00","1000.00","200.00"],"\/receipts\/1"])
+FAIL …a credit note links to /credit-notes/{id} (got: "no such row", wanted: "80.00")
+FAIL ?customer= narrows the rows, the totals and the tables to that customer (got: [404,0,[],0], wanted: [200,1,[["USD","75.25"]],1])
+FAIL a customer with nothing left: no rows, no totals, no tables (got: [404,null,null,null], wanted: [200,[],[],[]])
+== the page and the file
+FAIL the page renders with the title, both currencies' tables and the figures through the money formatter (got: [404,false,false,false,false,false,false], wanted: [200,true,true,true,true,true,true])
+FAIL with nothing to show the page still renders (200) and shows no table (got: [404,false,false], wanted: [200,false,true])
+FAIL format=csv downloads the same tables (a TOTAL line with 705.25) (got: [404,false,false,false], wanted: [200,true,true,true])
+== it follows the books
+FAIL applying the rest of a receipt takes it off the list; the total falls to 405.25 (got: [0,null,null], wanted: [0,"405.25",4])
+FAIL unapplying a credit note puts all of it back (150.00 left on it) (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_unapplied_credits" does not exist LINE 1: SELECT applied, unapplied FROM mcp_unapplied_credits WHERE k... ^)
+== the other reports are untouched
+ok   ar-aging and control-check still answer; an unknown report is still a 404
+DONE checks.php
+4 passed, 24 failed

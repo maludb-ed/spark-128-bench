@@ -1,0 +1,2 @@
+task=hd-06 repo=maludb-os-helpdesk model=qwen4-fp4 thinking=cc exit=0 seconds=810
+hidden_exit=0 hidden_summary=40 passed, 0 failed

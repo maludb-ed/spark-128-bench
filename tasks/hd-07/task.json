@@ -1,0 +1,1 @@
+{"id": "hd-07", "repo": "maludb-os-helpdesk", "kind": "feature", "languages": ["php"], "files_expected": 2, "summary": "Extend the whitelist Markdown renderer md_render() with ~~strikethrough~~, task-list items and aligned pipe tables without changing any existing output; plus a standalone unit test", "has_base_patch": false}

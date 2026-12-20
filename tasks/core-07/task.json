@@ -1,0 +1,1 @@
+{"id":"core-07","repo":"maludb-os-core","kind":"feature","languages":["python"],"files_expected":1,"summary":"Agent runner cron evaluator (mcp/agent_runner/cron.py): @nicknames, L for the last day of the month, and upcoming(line, after, count, timezone)","has_base_patch":false}

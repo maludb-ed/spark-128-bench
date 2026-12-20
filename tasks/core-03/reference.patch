@@ -1,0 +1,13 @@
+diff --git a/app/features/applications/services.php b/app/features/applications/services.php
+index af93cb1..cd79251 100644
+--- a/app/features/applications/services.php
++++ b/app/features/applications/services.php
+@@ -282,7 +282,7 @@ function application_read(PDO $pdo, array $consumer, string $providerKey, string
+             return $refuse(422, 'invalid', 'This tool is per site: name the location_id.');
+         }
+         $sc = $pdo->prepare('SELECT application_id, id FROM application_scopes
+-                              WHERE location_id = :l AND application_id IN (:c, :p) ORDER BY id');
++                              WHERE location_id = :l AND removed_at IS NULL AND application_id IN (:c, :p)');
+         $sc->execute(['l' => $locationId, 'c' => (int) $consumer['id'], 'p' => (int) $p['id']]);
+         $scopes = [];
+         foreach ($sc->fetchAll() as $row) {

@@ -1,0 +1,32 @@
+diff --git a/db/021_account_activity_running_balance.sql b/db/021_account_activity_running_balance.sql
+new file mode 100644
+index 0000000..f5b0cbf
+--- /dev/null
++++ b/db/021_account_activity_running_balance.sql
+@@ -0,0 +1,26 @@
++-- 021: AN EXPENSE ACCOUNT'S RUNNING BALANCE RUNS IN ITS NORMAL SENSE (found on the account page: rent "fell" with every bill).
++-- gl_account_activity (db/015) accumulated debits minus credits for an asset only and credits minus debits for everything
++-- else, so an expense account — debit-normal like an asset — ran backwards from an opening balance that gl_account_balance
++-- had computed the right way round. The running balance now uses the same rule as gl_account_balance and
++-- gl_normal_balance (db/005): assets and expenses are debit-normal, liabilities, equity and income credit-normal.
++-- Additive: the function is replaced with the same signature, so its grants (db/015) stay.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION gl_account_activity(p_account_id bigint, p_from date, p_to date, p_department_id bigint DEFAULT NULL, p_site_id bigint DEFAULT NULL)
++    RETURNS TABLE (entry_id bigint, entry_number text, entry_date date, source text, memo text, description text, debit numeric, credit numeric,
++                   running_balance numeric, department_id bigint, site_id bigint, customer_id bigint, vendor_id bigint)
++    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
++    WITH acct AS (SELECT account_type FROM accounts WHERE id = p_account_id),
++         opening AS (SELECT COALESCE(gl_account_balance(p_account_id, p_from - 1, p_department_id, p_site_id), 0) AS bal)
++    SELECT b.entry_id, b.entry_number, b.entry_date, b.source, b.memo, b.description, b.debit, b.credit,
++           (SELECT bal FROM opening) + sum(CASE WHEN (SELECT account_type FROM acct) IN ('asset', 'expense') THEN b.debit - b.credit ELSE b.credit - b.debit END)
++               OVER (ORDER BY b.entry_date, b.entry_id, b.line_no ROWS UNBOUNDED PRECEDING),
++           b.department_id, b.site_id, b.customer_id, b.vendor_id
++      FROM gl_book_lines b
++     WHERE gl_has_right('reports.view') AND b.account_id = p_account_id AND b.entry_date BETWEEN p_from AND p_to
++       AND (p_department_id IS NULL OR b.department_id = p_department_id)
++       AND (p_site_id IS NULL OR b.site_id = p_site_id)
++     ORDER BY b.entry_date, b.entry_id, b.line_no;
++$$;
++
++COMMIT;

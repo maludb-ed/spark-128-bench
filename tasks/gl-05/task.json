@@ -1,0 +1,1 @@
+{"id": "gl-05", "repo": "maludb-os-gl", "kind": "feature", "languages": ["sql", "plpgsql", "php"], "files_expected": 6, "summary": "Customer credit limit: new column, PL/pgSQL trigger refusing invoice issue over the limit, mcp_customers view columns, customer save handler and form field", "has_base_patch": false}

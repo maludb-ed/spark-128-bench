@@ -1,0 +1,152 @@
+[
+    [
+        "strike: ~~gone~~",
+        "this is ~~gone~~ now",
+        "<p>this is <del>gone</del> now</p>"
+    ],
+    [
+        "strike: two on a line, with bold inside",
+        "~~a~~ and ~~**b** c~~",
+        "<p><del>a</del> and <del><strong>b</strong> c</del></p>"
+    ],
+    [
+        "strike: spaces inside the marks are not strikethrough",
+        "a ~~ b ~~ c",
+        "<p>a ~~ b ~~ c</p>"
+    ],
+    [
+        "strike: single tildes are not",
+        "~a~ and ~~",
+        "<p>~a~ and ~~</p>"
+    ],
+    [
+        "strike: content is escaped",
+        "~~<i>x</i> & y~~",
+        "<p><del>&lt;i&gt;x&lt;/i&gt; &amp; y</del></p>"
+    ],
+    [
+        "strike: inside a heading and a list item",
+        "## Old ~~name~~\n\n- keep\n- ~~drop~~",
+        "<h3>Old <del>name</del></h3>\n<ul><li>keep</li><li><del>drop</del></li></ul>"
+    ],
+    [
+        "task list: unchecked and checked",
+        "- [ ] todo\n- [x] done\n- [X] also done",
+        "<ul><li class=\"task-item\"><input type=\"checkbox\" disabled> todo</li><li class=\"task-item\"><input type=\"checkbox\" disabled checked> done</li><li class=\"task-item\"><input type=\"checkbox\" disabled checked> also done</li></ul>"
+    ],
+    [
+        "task list: mixed with plain items, inline marks in the text",
+        "- [ ] buy **milk**\n- plain item\n- [x] ~~cancelled~~ `code`",
+        "<ul><li class=\"task-item\"><input type=\"checkbox\" disabled> buy <strong>milk</strong></li><li>plain item</li><li class=\"task-item\"><input type=\"checkbox\" disabled checked> <del>cancelled</del> <code>code</code></li></ul>"
+    ],
+    [
+        "task list: in an ordered list",
+        "1. [ ] first\n2. [x] second",
+        "<ol><li class=\"task-item\"><input type=\"checkbox\" disabled> first</li><li class=\"task-item\"><input type=\"checkbox\" disabled checked> second</li></ol>"
+    ],
+    [
+        "task list: needs text after the box",
+        "- [ ]\n- [x]",
+        "<ul><li>[ ]</li><li>[x]</li></ul>"
+    ],
+    [
+        "task list: the box must be exactly [ ] or [x]",
+        "- [] no\n- [y] no\n- [  ] no\n- [x]no space",
+        "<ul><li>[] no</li><li>[y] no</li><li>[  ] no</li><li>[x]no space</li></ul>"
+    ],
+    [
+        "task list: text is escaped",
+        "- [ ] <b>x</b> & y",
+        "<ul><li class=\"task-item\"><input type=\"checkbox\" disabled> &lt;b&gt;x&lt;/b&gt; &amp; y</li></ul>"
+    ],
+    [
+        "table: simple",
+        "| Name | Qty |\n|------|-----|\n| Pen | 2 |\n| Ink | 10 |",
+        "<table class=\"table table-sm\"><thead><tr><th>Name</th><th>Qty</th></tr></thead><tbody><tr><td>Pen</td><td>2</td></tr><tr><td>Ink</td><td>10</td></tr></tbody></table>"
+    ],
+    [
+        "table: alignment left default, :-- left, :-: center, --: right",
+        "| a | b | c | d |\n|---|:--|:-:|--:|\n| 1 | 2 | 3 | 4 |",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th><th class=\"text-center\">c</th><th class=\"text-end\">d</th></tr></thead><tbody><tr><td>1</td><td>2</td><td class=\"text-center\">3</td><td class=\"text-end\">4</td></tr></tbody></table>"
+    ],
+    [
+        "table: without outer pipes",
+        "Name | Qty\n--- | ---\nPen | 2",
+        "<table class=\"table table-sm\"><thead><tr><th>Name</th><th>Qty</th></tr></thead><tbody><tr><td>Pen</td><td>2</td></tr></tbody></table>"
+    ],
+    [
+        "table: inline marks and escaping in cells",
+        "| What | Note |\n|---|---|\n| **bold** | `code` and ~~old~~ |\n| <b>raw</b> | [link](https://example.com) & more |",
+        "<table class=\"table table-sm\"><thead><tr><th>What</th><th>Note</th></tr></thead><tbody><tr><td><strong>bold</strong></td><td><code>code</code> and <del>old</del></td></tr><tr><td>&lt;b&gt;raw&lt;/b&gt;</td><td><a href=\"https://example.com\" rel=\"noopener\">link</a> &amp; more</td></tr></tbody></table>"
+    ],
+    [
+        "table: an escaped pipe stays in the cell",
+        "| Cmd | Means |\n|---|---|\n| a \\| b | or |",
+        "<table class=\"table table-sm\"><thead><tr><th>Cmd</th><th>Means</th></tr></thead><tbody><tr><td>a | b</td><td>or</td></tr></tbody></table>"
+    ],
+    [
+        "table: a short row is padded, a long row is cut",
+        "| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 | 5 |",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th><th>c</th></tr></thead><tbody><tr><td>1</td><td></td><td></td></tr><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table>"
+    ],
+    [
+        "table: header only (no body rows)",
+        "| a | b |\n|---|---|",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody></tbody></table>"
+    ],
+    [
+        "table: ends at a blank line; a paragraph follows",
+        "| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter the table.",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>\n<p>After the table.</p>"
+    ],
+    [
+        "table: ends at a line without a pipe",
+        "| a | b |\n|---|---|\n| 1 | 2 |\nplain line",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>\n<p>plain line</p>"
+    ],
+    [
+        "table: directly after paragraph text",
+        "Intro line\n| a | b |\n|---|---|\n| 1 | 2 |",
+        "<p>Intro line</p>\n<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+    ],
+    [
+        "table: no delimiter row means no table",
+        "| a | b |\n| 1 | 2 |",
+        "<p>| a | b |<br>\n| 1 | 2 |</p>"
+    ],
+    [
+        "table: a delimiter with the wrong number of cells means no table",
+        "| a | b |\n|---|\n| 1 | 2 |",
+        "<p>| a | b |<br>\n|---|<br>\n| 1 | 2 |</p>"
+    ],
+    [
+        "table: a delimiter cell must be dashes with optional colons",
+        "| a | b |\n|---|-x-|\n| 1 | 2 |",
+        "<p>| a | b |<br>\n|---|-x-|<br>\n| 1 | 2 |</p>"
+    ],
+    [
+        "table: empty cells",
+        "| a | b |\n|---|---|\n|  | 2 |\n| 1 |  |",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td></td><td>2</td></tr><tr><td>1</td><td></td></tr></tbody></table>"
+    ],
+    [
+        "table: one-dash delimiters and extra spaces",
+        "|  a  |  b  |\n| - | :-: |\n|  1  |  2  |",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th><th class=\"text-center\">b</th></tr></thead><tbody><tr><td>1</td><td class=\"text-center\">2</td></tr></tbody></table>"
+    ],
+    [
+        "table: two tables separated by a blank line",
+        "| a |\n|---|\n| 1 |\n\n| b |\n|---|\n| 2 |",
+        "<table class=\"table table-sm\"><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>\n<table class=\"table table-sm\"><thead><tr><th>b</th></tr></thead><tbody><tr><td>2</td></tr></tbody></table>"
+    ],
+    [
+        "table: inside a blockquote",
+        "> | a | b |\n> |---|---|\n> | 1 | 2 |",
+        "<blockquote><table class=\"table table-sm\"><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></blockquote>"
+    ],
+    [
+        "everything together",
+        "# Plan\n\n- [x] ~~draft~~\n- [ ] review\n\n| Step | Done |\n|:--|--:|\n| one | yes |\n\n```\n| not | a table |\n|---|---|\n```",
+        "<h2>Plan</h2>\n<ul><li class=\"task-item\"><input type=\"checkbox\" disabled checked> <del>draft</del></li><li class=\"task-item\"><input type=\"checkbox\" disabled> review</li></ul>\n<table class=\"table table-sm\"><thead><tr><th>Step</th><th class=\"text-end\">Done</th></tr></thead><tbody><tr><td>one</td><td class=\"text-end\">yes</td></tr></tbody></table>\n<pre><code>| not | a table |\n|---|---|</code></pre>"
+    ]
+]

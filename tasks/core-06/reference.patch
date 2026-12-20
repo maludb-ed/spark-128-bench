@@ -1,0 +1,116 @@
+diff --git a/app/features/settings/hours.php b/app/features/settings/hours.php
+index b8e7821..947ae27 100644
+--- a/app/features/settings/hours.php
++++ b/app/features/settings/hours.php
+@@ -28,6 +28,68 @@ function present_business_hours(array $hours): array
+     return $out;
+ }
+ 
++/** A time zone name PHP knows, or 'UTC' for anything else (an empty or mistyped setting must not break a read). */
++function business_hours_timezone(string $name): string
++{
++    return $name !== '' && in_array($name, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true) ? $name : 'UTC';
++}
++
++/**
++ * An instant as an application writes it — YYYY-MM-DDTHH:MM[:SS] followed by Z or ±HH:MM — or null. Strict: a date
++ * or a time that does not exist (30 February, 25:00) is refused, never rolled over.
++ */
++function business_hours_parse_instant(string $text): ?DateTimeImmutable
++{
++    if (preg_match('/\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?(Z|[+-]\d\d:\d\d)\z/', $text, $m) !== 1) {
++        return null;
++    }
++    [$y, $mo, $d, $h, $mi, $sec] = [(int) $m[1], (int) $m[2], (int) $m[3], (int) $m[4], (int) $m[5], (int) ($m[6] !== '' ? $m[6] : 0)];
++    $offset = $m[7] === 'Z' ? '+00:00' : $m[7];
++    if (!checkdate($mo, $d, $y) || $h > 23 || $mi > 59 || $sec > 59 || (int) substr($offset, 1, 2) > 14 || (int) substr($offset, 4, 2) > 59) {
++        return null;
++    }
++    return new DateTimeImmutable(sprintf('%04d-%02d-%02dT%02d:%02d:%02d%s', $y, $mo, $d, $h, $mi, $sec, $offset));
++}
++
++/**
++ * Whether the business is open at $at, and the next instant that changes. $hours is find_business_hours()'s
++ * array (ISO weekday → is_open, opens, closes); a day is open from `opens` up to, not including, `closes`, on
++ * the wall clock of $timezone. next_change is UTC ('Y-m-d\TH:i:s\Z'): the closing time when open, the next
++ * opening when closed, null when no day is open at all.
++ *
++ * @return array{open: bool, next_change: ?string}
++ */
++function business_hours_state(array $hours, DateTimeImmutable $at, string $timezone): array
++{
++    $zone = new DateTimeZone(business_hours_timezone($timezone));
++    $utc = new DateTimeZone('UTC');
++    $local = $at->setTimezone($zone);
++    $wall = static function (DateTimeImmutable $day, string $time): DateTimeImmutable {
++        [$h, $m] = array_map('intval', explode(':', $time) + [0, 0]);
++        return $day->setTime($h, $m, 0);
++    };
++    $fmt = static fn (DateTimeImmutable $t): string => $t->setTimezone($utc)->format('Y-m-d\TH:i:s\Z');
++    $today = $hours[(int) $local->format('N')] ?? null;
++    if ($today !== null && !empty($today['is_open'])) {
++        $opens = $wall($local, (string) $today['opens']);
++        $closes = $wall($local, (string) $today['closes']);
++        if ($local >= $opens && $local < $closes) {
++            return ['open' => true, 'next_change' => $fmt($closes)];
++        }
++        if ($local < $opens) {
++            return ['open' => false, 'next_change' => $fmt($opens)];
++        }
++    }
++    for ($i = 1; $i <= 7; $i++) {
++        $day = $local->modify("+{$i} day");                     // calendar days on the wall clock, so DST costs nothing
++        $h = $hours[(int) $day->format('N')] ?? null;
++        if ($h !== null && !empty($h['is_open'])) {
++            return ['open' => false, 'next_change' => $fmt($wall($day, (string) $h['opens']))];
++        }
++    }
++    return ['open' => false, 'next_change' => null];
++}
++
+ /** A refusal in the handler's own words (no template: the handler was born after the cut-over). */
+ function settings_refuse(array $errors, int $status = 422): never
+ {
+diff --git a/html/api/v1/business/hours.php b/html/api/v1/business/hours.php
+new file mode 100644
+index 0000000..01aa4e5
+--- /dev/null
++++ b/html/api/v1/business/hours.php
+@@ -0,0 +1,37 @@
++<?php
++declare(strict_types=1);
++
++/**
++ * GET /api/v1/business/hours.php[?at=<ISO 8601 instant>] — the business's opening hours for an application from us
++ * (db/109: one row per weekday, in the business timezone), and whether the business is open at an instant — now, or
++ * `at`. An application that keeps SLA clocks reads them here instead of keeping its own copy. Internal port only;
++ * bearer = the application's token (app/api/directory.php). Schema os.business-hours/1. A read: nothing is logged.
++ */
++require_once dirname(__DIR__, 4) . '/app/api/bootstrap.php';
++require_once dirname(__DIR__, 4) . '/app/api/directory.php';
++require_once dirname(__DIR__, 4) . '/app/features/settings/hours.php';
++
++api_require_get();
++directory_authenticate();
++$pdo = db();
++
++$at = new DateTimeImmutable('now', new DateTimeZone('UTC'));
++if (array_key_exists('at', $_GET)) {
++    $at = is_string($_GET['at']) ? business_hours_parse_instant($_GET['at']) : null;
++    if ($at === null) {
++        api_error('invalid', 'at is an instant written like 2026-03-09T13:30:00Z or 2026-03-09T09:30:00-04:00.', 422);
++    }
++}
++$timezone = business_hours_timezone((string) (business_settings($pdo)['timezone'] ?? 'UTC'));
++$hours = find_business_hours($pdo);
++$state = business_hours_state($hours, $at, $timezone);
++
++api_json([
++    'schema' => 'os.business-hours/1',
++    'timezone' => $timezone,
++    'days' => present_business_hours($hours),
++    'at' => $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
++    'local' => $at->setTimezone(new DateTimeZone($timezone))->format('Y-m-d\TH:i:sP'),
++    'open' => $state['open'],
++    'next_change' => $state['next_change'],
++]);

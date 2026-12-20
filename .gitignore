@@ -1,0 +1,20 @@
+# Fetched or built by setup.sh
+repos/
+models/
+tools/node/
+tools/harness/node_modules/
+sandbox/node/
+sandbox/harness/node_modules/
+.venv-vllm/
+# Produced by runs
+work/
+cache/
+logs/
+results/runs/*.jsonl
+results/runs/*.err
+results/runs/*.diff
+# Never commit credentials
+cloud-cred/
+pi-agent/auth.json
+api-key
+__pycache__/

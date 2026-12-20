@@ -1,0 +1,1 @@
+{"id": "hd-03", "repo": "maludb-os-helpdesk", "kind": "bugfix", "languages": ["php"], "files_expected": 1, "summary": "Every report omits the last day of its period: the period's exclusive end is the start of the `to` day instead of the local midnight that ends it", "has_base_patch": true}

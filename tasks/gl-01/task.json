@@ -1,0 +1,1 @@
+{"id": "gl-01", "repo": "maludb-os-gl", "kind": "bugfix", "languages": ["sql", "plpgsql"], "files_expected": 1, "summary": "Receipt-application guard trigger ignores applied credit notes, so a credited invoice can be overpaid; fix in a new additive migration", "has_base_patch": true}

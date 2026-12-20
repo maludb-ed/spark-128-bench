@@ -1,0 +1,135 @@
+diff --git a/app/features/periods/queries.php b/app/features/periods/queries.php
+index 878d38e..deddb3b 100644
+--- a/app/features/periods/queries.php
++++ b/app/features/periods/queries.php
+@@ -119,6 +119,29 @@ function period_checklist(PDO $pdo, int $id): array
+     return $items;
+ }
+ 
++/** The types a movement may be narrowed to (the five account types; '' = every type). */
++const MOVEMENT_TYPES = ['' => 'Every type', 'asset' => 'Assets', 'liability' => 'Liabilities', 'equity' => 'Equity', 'income' => 'Income', 'expense' => 'Expenses'];
++
++/**
++ * A period's movement by account (gl_period_movement(), db/021): ['rows' => [{account_id, code, name, account_type, opening, debits, credits, closing}], 'totals' => {opening, debits, credits, closing}].
++ * $type narrows the rows (and so the totals) to one account type. Money is the database's numeric string.
++ */
++function period_movement(PDO $pdo, int $periodId, string $type = ''): array
++{
++    $st = $pdo->prepare('SELECT account_id, code, name, account_type, opening, debits, credits, closing FROM gl_period_movement(:p) WHERE (:t = \'\' OR account_type = :t) ORDER BY code');
++    $st->execute(['p' => $periodId, 't' => $type]);
++    $rows = array_map(static function (array $r): array { $r['account_id'] = (int) $r['account_id']; return $r; }, $st->fetchAll());
++    $totals = [];
++    foreach (['opening', 'debits', 'credits', 'closing'] as $k) {
++        $t = 0;
++        foreach ($rows as $r) {
++            $t += m_cents($r[$k]);
++        }
++        $totals[$k] = m_str($t);
++    }
++    return ['rows' => $rows, 'totals' => $totals];
++}
++
+ function create_fiscal_year(PDO $pdo, string $start, ?string $name, int $by): int
+ {
+     $st = $pdo->prepare('SELECT gl_fiscal_year_create(:s, :n)');
+diff --git a/app/views/periods/partials/movement.php b/app/views/periods/partials/movement.php
+new file mode 100644
+index 0000000..1e3059c
+--- /dev/null
++++ b/app/views/periods/partials/movement.php
+@@ -0,0 +1,18 @@
++<?php /** A period's movement by account (the fragment GET /periods/movement.php answers; swapped whole by its own type filter). Data: p, type, rows, totals, currency */ $pid = (int) $p['fiscal_period_id']; ?>
++<div class="card mt-3" id="period-movement" data-period-id="<?= $pid ?>">
++    <div class="card-header d-flex justify-content-between align-items-center gap-2"><h5 class="card-title mb-0">Movement by account</h5>
++        <select name="type" id="period-movement-type" class="form-select form-select-sm w-auto" aria-label="Account type" hx-get="/periods/movement.php?id=<?= $pid ?>" hx-target="#period-movement" hx-swap="outerHTML" hx-trigger="change">
++            <?php foreach (MOVEMENT_TYPES as $t => $label): ?><option value="<?= e($t) ?>" <?= $type === $t ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
++        </select></div>
++    <?php if ($rows === []): ?><div class="card-body text-muted" id="period-movement-empty">Nothing was carried into <?= e($p['name']) ?> and nothing moved in it.</div><?php else: ?>
++    <div class="table-responsive"><table class="table table-sm mb-0" id="period-movement-table">
++        <thead><tr><th>Code</th><th>Account</th><th class="text-end">Opening</th><th class="text-end">Debits</th><th class="text-end">Credits</th><th class="text-end">Closing</th></tr></thead>
++        <tbody>
++            <?php foreach ($rows as $r): $aid = (int) $r['account_id']; ?>
++                <tr id="period-movement-row-<?= $aid ?>"><td class="text-muted"><?= e($r['code']) ?></td><td><?= hx_link('/accounts/' . $aid . '?from=' . rawurlencode($p['start_date']) . '&to=' . rawurlencode($p['end_date']), e($r['name'])) ?></td>
++                    <?= fmt_money_cell($r['opening'], $currency) ?><?= fmt_money_cell($r['debits'], $currency) ?><?= fmt_money_cell($r['credits'], $currency) ?><?= fmt_money_cell($r['closing'], $currency) ?></tr>
++            <?php endforeach; ?>
++            <tr class="fw-bold border-top" id="period-movement-totals"><td></td><td>Total</td><?= fmt_money_cell($totals['opening'], $currency) ?><?= fmt_money_cell($totals['debits'], $currency) ?><?= fmt_money_cell($totals['credits'], $currency) ?><?= fmt_money_cell($totals['closing'], $currency) ?></tr>
++        </tbody>
++    </table></div><?php endif; ?>
++</div>
+diff --git a/app/views/periods/view.php b/app/views/periods/view.php
+index 0c109a2..c66a549 100644
+--- a/app/views/periods/view.php
++++ b/app/views/periods/view.php
+@@ -41,6 +41,7 @@
+         </div>
+         <div class="col-lg-7">
+             <?= view('periods/partials/checklist.php', ['checklist' => $checklist, 'here' => $here]) ?>
++            <div class="card mt-3" id="period-movement" hx-get="/periods/movement.php?id=<?= $id ?>" hx-trigger="load" hx-swap="outerHTML"><div class="card-body text-muted">Loading the movement by account…</div></div>
+             <div class="card mt-3" id="period-view-history"><div class="card-header"><h5 class="card-title mb-0">History</h5></div>
+                 <?php if ($history === []): ?><div class="card-body text-muted" id="period-view-history-empty">Never closed.</div><?php else: ?>
+                 <div class="list-group list-group-flush"><?php foreach ($history as $i => $h): ?><div class="list-group-item fs-12" id="period-view-history-<?= $i ?>"><span class="fw-semibold"><?= e(str_replace(['period.', 'fiscal_year.'], ['', 'year '], $h['action'])) ?></span> by <?= e($h['by'] ?? '?') ?>, <?= e(format_ts($h['at'], $tz)) ?><?= isset($h['after']['reason']) ? ' — “' . e($h['after']['reason']) . '”' : '' ?></div><?php endforeach; ?></div><?php endif; ?>
+diff --git a/db/021_period_movement.sql b/db/021_period_movement.sql
+new file mode 100644
+index 0000000..fcbd395
+--- /dev/null
++++ b/db/021_period_movement.sql
+@@ -0,0 +1,28 @@
++-- 021: A PERIOD'S MOVEMENT BY ACCOUNT (the trial balance with movements): for one fiscal period, every account that carried a
++-- balance into it or moved in it — what it opened with, the period's debits and credits, what it closed with. Opening and
++-- closing are debits − credits over everything in the books up to the day before the period / its last day (a credit balance
++-- is negative, as on the trial balance, db/015 — closing entries included, so a closed year's income and expense open at
++-- zero); debits and credits are the period's own gross totals. Over all accounts the openings and the closings each sum to
++-- zero and the debits equal the credits. Nothing to a caller without reports.view. Additive: one function.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION gl_period_movement(p_period_id bigint)
++    RETURNS TABLE (account_id bigint, code text, name text, account_type text, opening numeric, debits numeric, credits numeric, closing numeric)
++    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
++    SELECT b.account_id, b.code, b.account_name, b.account_type,
++           COALESCE(sum(b.debit - b.credit) FILTER (WHERE b.entry_date < p.start_date), 0),
++           COALESCE(sum(b.debit) FILTER (WHERE b.entry_date >= p.start_date), 0),
++           COALESCE(sum(b.credit) FILTER (WHERE b.entry_date >= p.start_date), 0),
++           sum(b.debit - b.credit)
++      FROM fiscal_periods p
++      JOIN gl_book_lines b ON b.entry_date <= p.end_date
++     WHERE p.id = p_period_id AND gl_has_right('reports.view')
++     GROUP BY b.account_id, b.code, b.account_name, b.account_type
++    HAVING COALESCE(sum(b.debit - b.credit) FILTER (WHERE b.entry_date < p.start_date), 0) <> 0
++        OR count(*) FILTER (WHERE b.entry_date >= p.start_date) > 0
++     ORDER BY b.code;
++$$;
++
++GRANT EXECUTE ON FUNCTION gl_period_movement(bigint) TO gl_rw, gl_records_ro;
++
++COMMIT;
+diff --git a/html/periods/movement.php b/html/periods/movement.php
+new file mode 100644
+index 0000000..7fdaee6
+--- /dev/null
++++ b/html/periods/movement.php
+@@ -0,0 +1,25 @@
++<?php
++declare(strict_types=1);
++/**
++ * GET /periods/movement.php?id={period}&type= — a fragment (Pattern A, like /pick/): one period's movement by account, swapped into #period-movement on the period's page and
++ * by its own type filter (reports.view; nothing is logged — the page that holds it logged its view). JSON callers get the same rows and totals as data.
++ */
++require_once dirname(__DIR__, 2) . '/app/bootstrap.php';
++require_once dirname(__DIR__, 2) . '/app/features/periods/queries.php';
++require_once dirname(__DIR__, 2) . '/app/features/periods/present.php';
++require_right('reports.view');
++$pdo = db();
++$id = request_integer('id') ?? request_integer('period') ?? refuse(404, 'Period not found.');
++$p = find_period($pdo, $id) ?? refuse(404, 'Period not found.');
++$type = request_string('type');
++if (!isset(MOVEMENT_TYPES[$type])) {
++    refuse(422, 'Narrow the movement to asset, liability, equity, income or expense.');
++}
++$movement = period_movement($pdo, $id, $type);
++$currency = trim((string) $pdo->query('SELECT gl_base_currency()')->fetchColumn());
++if (wants_json()) {
++    respond_screen(['period' => present_period($p), 'type' => $type, 'rows' => $movement['rows'], 'totals' => $movement['totals'], 'currency' => $currency]);
++}
++header('Vary: HX-Request');
++header('Cache-Control: no-store');
++echo view('periods/partials/movement.php', ['p' => $p, 'type' => $type, 'rows' => $movement['rows'], 'totals' => $movement['totals'], 'currency' => $currency]);

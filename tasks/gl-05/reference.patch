@@ -1,0 +1,155 @@
+diff --git a/app/features/customers/present.php b/app/features/customers/present.php
+index 2a97d25..dd5e9da 100644
+--- a/app/features/customers/present.php
++++ b/app/features/customers/present.php
+@@ -6,6 +6,6 @@ function present_customer(array $c): array
+ {
+     return ['customer_id' => $c['customer_id'], 'name' => $c['name'], 'legal_name' => $c['legal_name'], 'email' => $c['email'], 'phone' => $c['phone'], 'billing_address' => $c['billing_address'], 'shipping_address' => $c['shipping_address'],
+             'tax_id' => $c['tax_id'], 'terms_days' => $c['terms_days'], 'currency' => $c['currency'], 'income_account_id' => $c['income_account_id'], 'tax_rate_id' => $c['tax_rate_id'], 'member_id' => $c['member_id'], 'notes' => $c['notes'],
+-            'archived' => $c['archived_at'] !== null, 'balance_due' => $c['balances'] ?? [], 'open_invoices' => $c['open_invoices'], 'last_invoiced_on' => $c['last_invoiced_on'],
++            'archived' => $c['archived_at'] !== null, 'balance_due' => $c['balances'] ?? [], 'open_invoices' => $c['open_invoices'], 'last_invoiced_on' => $c['last_invoiced_on'], 'credit_limit' => $c['credit_limit'] ?? null, 'credit_available' => $c['credit_available'] ?? null,
+             'contacts' => array_map(static fn (array $k): array => ['contact_id' => $k['party_contact_id'], 'name' => $k['name'], 'email' => $k['email'], 'phone' => $k['phone'], 'role' => $k['role'], 'is_primary' => (bool) $k['is_primary']], $c['contacts'] ?? [])];
+ }
+diff --git a/app/features/customers/queries.php b/app/features/customers/queries.php
+index ce4d625..1b80671 100644
+--- a/app/features/customers/queries.php
++++ b/app/features/customers/queries.php
+@@ -62,7 +62,7 @@ function find_customer(PDO $pdo, int $id): ?array
+ /** The base row as the form reads it and a log row carries it. */
+ function customer_state(PDO $pdo, int $id): ?array
+ {
+-    $st = $pdo->prepare('SELECT id AS customer_id, name, legal_name, email::text AS email, phone, billing_address, shipping_address, tax_id, terms_days, currency, income_account_id, tax_rate_id, member_id, notes, archived_at FROM customers WHERE id = :id');
++    $st = $pdo->prepare('SELECT id AS customer_id, name, legal_name, email::text AS email, phone, billing_address, shipping_address, tax_id, terms_days, currency, income_account_id, tax_rate_id, member_id, notes, archived_at, credit_limit FROM customers WHERE id = :id');
+     $st->execute(['id' => $id]);
+     $r = $st->fetch();
+     return $r === false ? null : customer_cast($r);
+@@ -71,7 +71,7 @@ function customer_state(PDO $pdo, int $id): ?array
+ /** What a customer's log row carries (never the notes' text or the address: the keys only, and the contact fields by presence). */
+ function customer_log_state(array $s): array
+ {
+-    $out = array_intersect_key($s, array_flip(['name', 'legal_name', 'terms_days', 'currency', 'income_account_id', 'tax_rate_id', 'member_id']));
++    $out = array_intersect_key($s, array_flip(['name', 'legal_name', 'terms_days', 'currency', 'income_account_id', 'tax_rate_id', 'member_id', 'credit_limit']));
+     foreach (['email', 'phone', 'billing_address', 'shipping_address', 'tax_id', 'notes'] as $k) {
+         $out[$k] = ($s[$k] ?? null) === null || $s[$k] === '' ? null : '(set)';
+     }
+diff --git a/app/features/customers/write.php b/app/features/customers/write.php
+index 916d0d5..b59a4d1 100644
+--- a/app/features/customers/write.php
++++ b/app/features/customers/write.php
+@@ -18,15 +18,15 @@ function save_customer(PDO $pdo, ?int $id, array $f, int $by): int
+         }
+     }
+     $args = ['n' => $f['name'], 'ln' => $f['legal_name'], 'e' => $f['email'], 'p' => $f['phone'], 'ba' => $f['billing_address'], 'sa' => $f['shipping_address'], 'tid' => $f['tax_id'], 'td' => $f['terms_days'],
+-             'c' => $f['currency'], 'ia' => $f['income_account_id'], 'tr' => $f['tax_rate_id'], 'm' => $f['member_id'], 'no' => $f['notes']];
++             'c' => $f['currency'], 'ia' => $f['income_account_id'], 'tr' => $f['tax_rate_id'], 'm' => $f['member_id'], 'no' => $f['notes'], 'cl' => $f['credit_limit'] ?? null];
+     if ($id === null) {
+-        $st = $pdo->prepare('INSERT INTO customers (name, legal_name, email, phone, billing_address, shipping_address, tax_id, terms_days, currency, income_account_id, tax_rate_id, member_id, notes, created_by)
+-                             VALUES (:n, :ln, :e, :p, :ba, :sa, :tid, :td, :c, :ia, :tr, :m, :no, :by) RETURNING id');
++        $st = $pdo->prepare('INSERT INTO customers (name, legal_name, email, phone, billing_address, shipping_address, tax_id, terms_days, currency, income_account_id, tax_rate_id, member_id, notes, credit_limit, created_by)
++                             VALUES (:n, :ln, :e, :p, :ba, :sa, :tid, :td, :c, :ia, :tr, :m, :no, :cl, :by) RETURNING id');
+         $st->execute($args + ['by' => $by]);
+         return (int) $st->fetchColumn();
+     }
+     $pdo->prepare('UPDATE customers SET name = :n, legal_name = :ln, email = :e, phone = :p, billing_address = :ba, shipping_address = :sa, tax_id = :tid, terms_days = :td, currency = :c,
+-                          income_account_id = :ia, tax_rate_id = :tr, member_id = :m, notes = :no WHERE id = :id')->execute($args + ['id' => $id]);
++                          income_account_id = :ia, tax_rate_id = :tr, member_id = :m, notes = :no, credit_limit = :cl WHERE id = :id')->execute($args + ['id' => $id]);
+     return $id;
+ }
+ 
+diff --git a/app/views/customers/form.php b/app/views/customers/form.php
+index 6ede32c..a51195b 100644
+--- a/app/views/customers/form.php
++++ b/app/views/customers/form.php
+@@ -25,6 +25,8 @@ $id = $cur['customer_id'] ?? null; $screen = $cur === null ? 'customer-add' : 'c
+                 <div class="col-6"><label class="form-label fs-12 text-muted" for="customer-form-field-terms">Terms (days; empty: the settings')</label><input type="number" name="terms_days" id="customer-form-field-terms" class="form-control btn-touch" min="0" max="365" value="<?= e((string) ($cur['terms_days'] ?? '')) ?>"></div>
+                 <div class="col-6"><label class="form-label fs-12 text-muted" for="customer-form-field-currency">Currency<?= $locked ? ' (fixed: it has documents)' : ' (empty: ' . e($base) . ')' ?></label><input type="text" name="currency" id="customer-form-field-currency" class="form-control btn-touch text-uppercase" maxlength="3" value="<?= e($cur['currency'] ?? '') ?>" <?= $locked ? 'readonly' : '' ?>></div>
+             </div>
++            <label class="form-label fs-12 text-muted" for="customer-form-field-credit-limit">Credit limit (what they may owe at most; empty: no limit)</label>
++            <input type="text" inputmode="decimal" name="credit_limit" id="customer-form-field-credit-limit" class="form-control btn-touch mb-3" maxlength="20" value="<?= e((string) ($cur['credit_limit'] ?? '')) ?>">
+             <label class="form-label fs-12 text-muted" for="customer-form-field-income">Income account (the default for their lines)</label>
+             <div class="mb-3"><?= account_select($pdo, 'income_account', $cur['income_account_id'] ?? null, ['income'], [], '', 'The item\'s, else 4100', 'customer-form-field-income') ?></div>
+             <label class="form-label fs-12 text-muted" for="customer-form-field-tax">Tax rate (the default for their lines)</label>
+diff --git a/app/views/customers/view.php b/app/views/customers/view.php
+index d781bf4..4d07f84 100644
+--- a/app/views/customers/view.php
++++ b/app/views/customers/view.php
+@@ -16,6 +16,7 @@
+                     <?php if ($c['tax_id']): ?><dt class="col-5 text-muted">Tax id</dt><dd class="col-7"><?= e($c['tax_id']) ?></dd><?php endif; ?>
+                     <dt class="col-5 text-muted">Terms</dt><dd class="col-7" id="customer-view-terms"><?= $c['terms_days'] === null ? 'The settings\'' : (int) $c['terms_days'] . ' days' ?></dd>
+                     <dt class="col-5 text-muted">Currency</dt><dd class="col-7"><?= e($c['currency'] ?? 'The base currency') ?></dd>
++                    <dt class="col-5 text-muted">Credit limit</dt><dd class="col-7" id="customer-view-credit-limit"><?= ($c['credit_limit'] ?? null) === null ? 'None' : e(fmt_money($c['credit_limit'], $c['currency'] ?? (string) db()->query('SELECT gl_base_currency()')->fetchColumn())) . ' <span class="text-muted">(' . e(fmt_money($c['credit_available'], $c['currency'] ?? (string) db()->query('SELECT gl_base_currency()')->fetchColumn())) . ' available)</span>' ?></dd>
+                     <?php if ($c['member_id'] !== null): ?><dt class="col-5 text-muted">Member</dt><dd class="col-7">Yes — a member of this business</dd><?php endif; ?>
+                     <?php if ($c['notes']): ?><dt class="col-5 text-muted">Notes</dt><dd class="col-7"><?= nl2br(e($c['notes'])) ?></dd><?php endif; ?>
+                 </dl>
+diff --git a/db/021_customer_credit_limit.sql b/db/021_customer_credit_limit.sql
+new file mode 100644
+index 0000000..eb91b01
+--- /dev/null
++++ b/db/021_customer_credit_limit.sql
+@@ -0,0 +1,44 @@
++-- 021: A CUSTOMER'S CREDIT LIMIT. customers.credit_limit (NULL = no limit) caps what a customer may owe: an invoice is not
++-- ISSUED when the customer's open invoices (issued, sent, viewed, partially paid — their balance due) plus the invoice's own
++-- total would exceed it. The rule is the database's (a trigger on the draft → issued step, so gl_invoice_issue() and every
++-- other path meet it) and PHP shows its sentence. Amounts are compared as they stand, whatever the currency (the ledger
++-- holds no exchange rates). Lowering a limit below what is already owed is allowed: it only stops the next invoice.
++-- mcp_customers gains credit_limit and credit_available at its end (existing columns keep their order). Additive.
++BEGIN;
++
++ALTER TABLE customers ADD COLUMN credit_limit numeric(14,2) CHECK (credit_limit >= 0);
++
++CREATE OR REPLACE FUNCTION gl_invoice_credit_limit_guard() RETURNS trigger
++    LANGUAGE plpgsql AS $$
++DECLARE lim numeric(14,2); cname text; owed numeric(14,2);
++BEGIN
++    SELECT credit_limit, name INTO lim, cname FROM customers WHERE id = NEW.customer_id;
++    IF lim IS NULL THEN RETURN NEW; END IF;
++    SELECT COALESCE(sum(balance_due), 0) INTO owed FROM invoices
++     WHERE customer_id = NEW.customer_id AND id <> NEW.id AND status IN ('issued', 'sent', 'viewed', 'partially_paid');
++    IF owed + NEW.total > lim THEN
++        RAISE EXCEPTION 'Customer % is over its credit limit of %: % is already owed and this invoice adds %', cname, lim, owed, NEW.total;
++    END IF;
++    RETURN NEW;
++END$$;
++CREATE TRIGGER invoices_credit_limit BEFORE UPDATE ON invoices FOR EACH ROW
++    WHEN (OLD.status = 'draft' AND NEW.status = 'issued') EXECUTE FUNCTION gl_invoice_credit_limit_guard();
++
++CREATE OR REPLACE VIEW mcp_customers WITH (security_barrier = true) AS
++SELECT c.id AS customer_id, c.name, c.legal_name,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.email::text END AS email,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.phone END AS phone,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.billing_address END AS billing_address,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.shipping_address END AS shipping_address,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.tax_id END AS tax_id,
++       c.terms_days, c.currency, c.income_account_id, c.tax_rate_id, c.member_id,
++       CASE WHEN (SELECT gl_has_right('ar.write')) THEN c.notes END AS notes,
++       c.archived_at, c.created_at, c.updated_at,
++       (SELECT COALESCE(sum(i.balance_due), 0) FROM invoices i WHERE i.customer_id = c.id AND i.status IN ('issued', 'sent', 'viewed', 'partially_paid')) AS balance_due,
++       (SELECT count(*) FROM invoices i WHERE i.customer_id = c.id AND i.status IN ('issued', 'sent', 'viewed', 'partially_paid')) AS open_invoices,
++       (SELECT max(i.issue_date) FROM invoices i WHERE i.customer_id = c.id AND i.status <> 'draft') AS last_invoiced_on,
++       c.credit_limit,
++       c.credit_limit - (SELECT COALESCE(sum(i.balance_due), 0) FROM invoices i WHERE i.customer_id = c.id AND i.status IN ('issued', 'sent', 'viewed', 'partially_paid')) AS credit_available
++  FROM customers c WHERE (SELECT gl_has_right('parties.view'));
++
++COMMIT;
+diff --git a/html/customers/save.php b/html/customers/save.php
+index bd9a332..2bdfdba 100644
+--- a/html/customers/save.php
++++ b/html/customers/save.php
+@@ -35,12 +35,16 @@ $income = gl_ref($pdo, $incomeField, $cur['income_account_id'] ?? null, "SELECT
+ $taxField = req_has('tax_rate') ? 'tax_rate' : 'tax_rate_id';
+ $tax = gl_ref($pdo, $taxField, $cur['tax_rate_id'] ?? null, 'SELECT 1 FROM tax_rates WHERE id = :id AND archived_at IS NULL', 'tax rate', $errors);
+ $memField = req_has('member') ? 'member' : 'member_id';
++$limit = req_money('credit_limit', $errors, 'The credit limit', false, $cur['credit_limit'] ?? null);
++if (!isset($errors['credit_limit']) && $limit !== null && (float) $limit < 0) {
++    $errors['credit_limit'] = 'The credit limit is zero or more, or empty for no limit.';
++}
+ $member = gl_ref($pdo, $memField, $cur['member_id'] ?? null, "SELECT 1 FROM members WHERE id = :id AND status = 'active'", 'member', $errors);
+ if ($errors !== []) {
+     gl_refuse_fields($errors);
+ }
+ $f = ['name' => $name, 'legal_name' => $opt('legal_name', 200), 'email' => $email, 'phone' => $opt('phone', 60), 'billing_address' => $opt('billing_address', 500), 'shipping_address' => $opt('shipping_address', 500),
+-      'tax_id' => $opt('tax_id', 60), 'terms_days' => $terms, 'currency' => $currency, 'income_account_id' => $income, 'tax_rate_id' => $tax, 'member_id' => $member, 'notes' => $opt('notes', 2000)];
++      'tax_id' => $opt('tax_id', 60), 'terms_days' => $terms, 'currency' => $currency, 'income_account_id' => $income, 'tax_rate_id' => $tax, 'member_id' => $member, 'notes' => $opt('notes', 2000), 'credit_limit' => $limit];
+ $newId = gl_guard($pdo, static function () use ($pdo, $me, $id, $cur, $f): int {
+     $pdo->beginTransaction();
+     $newId = save_customer($pdo, $id, $f, $me);

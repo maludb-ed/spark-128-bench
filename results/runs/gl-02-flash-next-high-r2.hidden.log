@@ -1,0 +1,29 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== an expense account
+ok   6100 Rent over 2026: the running balance rises with each debit and falls with a credit
+ok   its last running balance is the account's balance (2,250.55)
+ok   from February the opening 2,000.00 is carried: 2,500.55 first
+ok   one department only (IT): 500.55
+ok   an expense account touched once: 42.42
+ok   into the next year the balance carries on: 2,350.55
+ok   a second expense account (6000 Salaries) shows 1,500.00
+ok   every expense row moves the balance by debit minus credit and the last row is the balance (6100)
+ok   …the same from a mid-year start (6100 from March)
+== the other four types (unchanged)
+ok   asset 1010: 10,000 then down and up
+ok   asset rows are consistent with the balance (1010)
+ok   liability 2200: 1,500.00 then 900.00
+ok   liability rows are consistent with the balance (2200)
+ok   income 4100: 3,000.00 then 2,600.00
+ok   income rows are consistent with the balance (4100)
+ok   equity 3000: 10,000.00
+== who may read it
+ok   a member without reports.view still gets nothing
+ok   the viewer (reports.view) reads the same five rows
+== the account page
+ok   GET /accounts/{id} as JSON: the activity carries the same running balances
+ok   …and its CSV ends on 2250.55
+DONE checks.php
+23 passed, 0 failed

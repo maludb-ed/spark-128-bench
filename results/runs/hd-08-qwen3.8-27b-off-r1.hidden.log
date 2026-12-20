@@ -1,0 +1,75 @@
+== the schema
+ok   table ticket_checklist_items has the columns id, ticket_id, label, position, done_at, done_by, created_by, created_at
+ok   the application role may insert, and a label of 200 characters fits
+ok   an empty label is refused by the table
+ok   a label of 201 characters is refused by the table
+ok   an item of an unknown ticket is refused (foreign key)
+ok   deleting a ticket deletes its items (cascade)
+ok   view mcp_ticket_checklist_items has item_id, ticket_id, label, position, done, done_at, done_by, done_by_name
+ok   the view: support staff of IT help see the IT ticket's item, with done = true and the name of who ticked it
+ok   the view: a collaborator of Facilities sees that queue's item and not IT's
+ok   the view: a requester sees no item at all — not even on her own ticket
+ok   the view: a lead (tickets.view_all) sees every item
+ok   the records read role may read the view (and not the table)
+== add: the gates
+ok   GET is 405
+ok   nobody signed in: 401 (JSON)
+ok   no CSRF token: 403
+ok   no ticket named: 422
+ok   an unknown ticket: 404
+ok   a ticket the caller cannot see: 404 (a Facilities collaborator on an IT ticket)
+ok   the requester of the ticket (sees it, may not work it): 403
+ok   a collaborator of the ticket's queue (sees internals, may not work): 403
+ok   an empty label: 422 naming the field `label`
+ok   a label of 201 characters: 422
+ok   none of the refusals wrote an item or a log row
+== add
+ok   support staff add a step: 200 {ok: true}, record_id = the ticket, item_id = the new item
+ok   the answer carries checklist = {done: 0, total: 1} and a location on the ticket
+ok   the row: the label trimmed, position 1, not done, created_by the caller
+ok   one activity row ticket.checklist_add with ticket_id, queue_id, entity ticket, source web, after.item_id and after.label
+ok   a second step of exactly 200 multibyte characters is accepted at position 2; total = 2
+ok   a lead (tickets.manage) may add on a ticket of a queue she is not a member of
+ok   a browser form POST is redirected (302) to the ticket
+ok   an HTMX POST answers 200 with HX-Location
+ok   the 51st step is refused (422) and the checklist stays at 50
+ok   a closed ticket takes no new step: 422
+== toggle
+ok   GET is 405; no CSRF 403; nobody signed in 401
+ok   no item named: 422; an unknown item: 404
+ok   an item of a ticket the caller cannot see: 404
+ok   the requester on her own ticket's item: 403
+ok   a collaborator of the queue: 403
+ok   `done` that is neither yes nor no: 422
+ok   a closed ticket's step cannot be ticked: 422
+ok   no refusal ticked anything or logged
+ok   with `done` left out it flips: 200, done = true, item_id, checklist = {done: 1, total: 4}, record_id = the ticket
+ok   the row: done_at set, done_by the caller
+ok   logged as ticket.checklist_done with ticket_id, queue_id, after.item_id, after.label
+ok   done=yes on a ticked step: 200, nothing changes, no second log row
+ok   another member of the queue (the lead) unticks it with done=no: done_at and done_by cleared; logged as ticket.checklist_undone
+ok   flipping again ticks it (by Lena now)
+ok   a browser form POST of the toggle is redirected (302) to the ticket
+== the ticket screen (JSON)
+ok   staff: data.checklist = {items, done: 2, total: 4}, the items in position order
+ok   an item is {item_id, label, position, done, done_at, done_by: {member_id, name}}
+ok   an unticked item has done = false, done_at = null, done_by = null
+ok   staff: the history tells of the checklist
+ok   the requester: data.checklist is {items: [], done: 0, total: 0}
+ok   the requester: no checklist row in her history, and no step label anywhere in her JSON
+ok   a ticket without steps: {items: [], done: 0, total: 0} for staff too
+== the ticket page (HTML)
+ok   staff: the card #ticket-checklist with one element #ticket-checklist-item-<id> per step
+ok   #ticket-checklist-progress says "2 of 4 done"
+ok   the label is escaped
+ok   staff who may work it get the add form #ticket-checklist-add-form posting to /tickets/checklist/add.php with a CSRF field
+ok   …and a toggle button #ticket-checklist-item-<id>-toggle-btn per step
+ok   no modal was added for it
+ok   the requester's page has no checklist card and no step label
+ok   a collaborator (internals, no work) sees the card and the steps but no add form and no toggle button
+ok   a ticket without steps: "0 of 0 done" and #ticket-checklist-empty
+ok   a closed ticket shows its steps without the add form or toggle buttons
+== the rest still works
+ok   a reply and a tag on the ticket still work
+ok   the inbox and My tickets still open
+67 passed, 0 failed

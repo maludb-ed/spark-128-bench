@@ -1,0 +1,1 @@
+{"id": "gl-02", "repo": "maludb-os-gl", "kind": "bugfix", "languages": ["sql"], "files_expected": 1, "summary": "Account-activity running balance has the wrong sign for expense accounts (window function over book lines); fix in a new additive migration", "has_base_patch": true}

@@ -1,0 +1,164 @@
+diff --git a/app/features/statements/present.php b/app/features/statements/present.php
+index 2b4e6d8..4d36832 100644
+--- a/app/features/statements/present.php
++++ b/app/features/statements/present.php
+@@ -159,6 +159,26 @@ function control_table(array $d, string $currency): array
+             'status' => ['ok' => $d['ok'], 'text' => $d['ok'] ? 'The subledgers tie to the ledger' : 'A control account differs from its subledger']];
+ }
+ 
++/** The unapplied credits as one table per currency: a row per document (its number opens it), then the totals. */
++function unapplied_credits_tables(array $d): array
++{
++    $words = ['receipt' => 'Receipt', 'credit_note' => 'Credit note'];
++    $urls = ['receipt' => '/receipts/', 'credit_note' => '/credit-notes/'];
++    $tables = [];
++    foreach ($d['totals'] as $t) {
++        $rows = [];
++        foreach ($d['rows'] as $r) {
++            if ($r['currency'] !== $t['currency']) {
++                continue;
++            }
++            $rows[] = t_row('row', [$r['customer_name'], format_date($r['date']), ($words[$r['kind']] ?? $r['kind']) . ' ' . $r['number'], $r['amount'], $r['applied'], $r['unapplied']], ($urls[$r['kind']] ?? '/') . $r['document_id']);
++        }
++        $rows[] = t_row('total', ['', '', 'Total', $t['amount'], $t['applied'], $t['unapplied']]);
++        $tables[] = ['title' => 'Unapplied credits', 'currency' => $t['currency'], 'columns' => ['Customer', 'Date', 'Document', 'Amount', 'Applied', 'Unapplied'], 'text_cols' => 3, 'rows' => $rows, 'status' => null];
++    }
++    return $tables;
++}
++
+ function customer_statement_table(array $d): array
+ {
+     $words = ['invoice' => 'Invoice', 'receipt' => 'Receipt', 'credit_note' => 'Credit note', 'write_off' => 'Write-off of'];
+diff --git a/app/features/statements/queries.php b/app/features/statements/queries.php
+index 03519ee..83e00e8 100644
+--- a/app/features/statements/queries.php
++++ b/app/features/statements/queries.php
+@@ -299,6 +299,31 @@ function control_check(PDO $pdo, string $asOf): array
+     return ['as_of' => $asOf, 'rows' => $rows, 'ok' => $ok];
+ }
+ 
++/**
++ * Customer money and credit not yet applied (mcp_unapplied_credits, db/021), optionally one customer's: rows by customer, date and document, and the unapplied total per currency.
++ * ['rows' => [{kind, document_id, number, customer_id, customer_name, date, currency, amount, applied, unapplied}], 'totals' => [{currency, amount, applied, unapplied, documents}]]
++ */
++function unapplied_credits(PDO $pdo, ?int $customerId = null): array
++{
++    $st = $pdo->prepare('SELECT kind, document_id, number, customer_id, customer_name, document_date, currency, amount, applied, unapplied FROM mcp_unapplied_credits
++                          WHERE (:c::bigint IS NULL OR customer_id = :c::bigint) ORDER BY lower(customer_name), document_date, kind DESC, document_id');
++    $st->execute(['c' => $customerId]);
++    $rows = [];
++    $by = [];
++    foreach ($st->fetchAll() as $r) {
++        $cur = trim((string) $r['currency']);
++        $rows[] = ['kind' => $r['kind'], 'document_id' => (int) $r['document_id'], 'number' => $r['number'], 'customer_id' => (int) $r['customer_id'], 'customer_name' => $r['customer_name'], 'date' => $r['document_date'],
++                   'currency' => $cur, 'amount' => $r['amount'], 'applied' => $r['applied'], 'unapplied' => $r['unapplied']];
++        $by[$cur][] = $r;
++    }
++    ksort($by);
++    $totals = [];
++    foreach ($by as $cur => $list) {
++        $totals[] = ['currency' => $cur, 'amount' => money_sum(array_column($list, 'amount')), 'applied' => money_sum(array_column($list, 'applied')), 'unapplied' => money_sum(array_column($list, 'unapplied')), 'documents' => count($list)];
++    }
++    return ['customer_id' => $customerId, 'rows' => $rows, 'totals' => $totals];
++}
++
+ /** One customer's statement: what was owed at $from, then each invoice, receipt and credit in date order with a running balance, the closing balance. */
+ function customer_statement(PDO $pdo, int $customerId, string $from, string $to): array
+ {
+diff --git a/app/views/reports/report.php b/app/views/reports/report.php
+index bf9dad3..258bb03 100644
+--- a/app/views/reports/report.php
++++ b/app/views/reports/report.php
+@@ -7,8 +7,8 @@ if ($slug === 'spend' || $slug === 'revenue') {
+     foreach ($opts as $o) { $fields .= '<option value="' . e($o) . '"' . ($groupBy === $o ? ' selected' : '') . '>' . e(REPORT_GROUPS[$o]) . '</option>'; }
+     $fields .= '</select></div>';
+ }
+-if ($slug === 'customer-statement' || $slug === 'ar-aging') {
+-    $fields .= '<div class="col-12 col-md-3"><label class="form-label fs-12 text-muted" for="period-picker-customer">Customer</label>' . customer_select(db(), 'customer', $customer, '', $slug === 'ar-aging' ? 'All' : 'Choose a customer…', 'period-picker-customer') . '</div>';
++if ($slug === 'customer-statement' || $slug === 'ar-aging' || $slug === 'unapplied-credits') {
++    $fields .= '<div class="col-12 col-md-3"><label class="form-label fs-12 text-muted" for="period-picker-customer">Customer</label>' . customer_select(db(), 'customer', $customer, '', $slug === 'customer-statement' ? 'Choose a customer…' : 'All', 'period-picker-customer') . '</div>';
+ }
+ if ($slug === 'ap-aging') {
+     $fields .= '<div class="col-12 col-md-3"><label class="form-label fs-12 text-muted" for="period-picker-vendor">Vendor</label>' . vendor_select(db(), 'vendor', $vendor, '', 'All', 'period-picker-vendor') . '</div>';
+@@ -21,7 +21,7 @@ $range2 = $range; $range2['as_of'] = $asOf; ?>
+     <?php if ($slug === 'customer-statement' && $customer === null): ?>
+         <div class="card"><div class="card-body text-center text-muted py-4" id="report-choose-customer">Choose a customer to see their statement.</div></div>
+     <?php elseif ($tables === [] || ($slug !== 'control-check' && array_sum(array_map(static fn (array $t): int => count($t['rows']), $tables)) <= count($tables) && in_array($slug, ['ar-aging', 'ap-aging'], true))): ?>
+-        <div class="card"><div class="card-body text-center text-muted py-4" id="report-empty"><?= in_array($slug, ['ar-aging', 'ap-aging'], true) ? 'Nothing is owed.' : 'Nothing to report for that period.' ?></div></div>
++        <div class="card"><div class="card-body text-center text-muted py-4" id="report-empty"><?= in_array($slug, ['ar-aging', 'ap-aging'], true) ? 'Nothing is owed.' : ($slug === 'unapplied-credits' ? 'Every receipt and credit note is fully applied.' : 'Nothing to report for that period.') ?></div></div>
+     <?php else: ?>
+         <?php foreach ($tables as $t): ?><?= view('statements/partials/statement-table.php', ['table' => $t, 'id' => 'report']) ?><?php endforeach; ?>
+         <?php if ($slug === 'control-check' && $data !== null && !$data['ok']): ?>
+diff --git a/app/views/statements/index.php b/app/views/statements/index.php
+index 22e54d8..3d448ce 100644
+--- a/app/views/statements/index.php
++++ b/app/views/statements/index.php
+@@ -16,5 +16,5 @@
+             </div></div></div>
+         <?php endforeach; ?>
+     </div>
+-    <div class="fs-12 mt-3"><?= hx_link('/reports/ar-aging', 'Who owes us', 'me-3') ?><?= hx_link('/reports/ap-aging', 'Whom we owe', 'me-3') ?><?= hx_link('/reports/sales-tax', 'Sales tax', 'me-3') ?><?= hx_link('/reports/spend', 'Spend', 'me-3') ?><?= hx_link('/reports/revenue', 'Revenue', 'me-3') ?><?= hx_link('/reports/control-check', 'Control check') ?></div>
++    <div class="fs-12 mt-3"><?= hx_link('/reports/ar-aging', 'Who owes us', 'me-3') ?><?= hx_link('/reports/ap-aging', 'Whom we owe', 'me-3') ?><?= hx_link('/reports/sales-tax', 'Sales tax', 'me-3') ?><?= hx_link('/reports/spend', 'Spend', 'me-3') ?><?= hx_link('/reports/revenue', 'Revenue', 'me-3') ?><?= hx_link('/reports/control-check', 'Control check', 'me-3') ?><?= hx_link('/reports/unapplied-credits', 'Unapplied credits') ?></div>
+ </div>
+diff --git a/db/021_unapplied_credits.sql b/db/021_unapplied_credits.sql
+new file mode 100644
+index 0000000..7befc6a
+--- /dev/null
++++ b/db/021_unapplied_credits.sql
+@@ -0,0 +1,23 @@
++-- 021: CUSTOMER MONEY AND CREDIT NOT YET APPLIED (the report "Unapplied credits"). A recorded receipt lowers the receivable when
++-- it posts and an issued credit note when it is issued, but an invoice only falls when the money or the credit is APPLIED to
++-- it — so whatever is left unapplied is why the receivable account sits below the open invoices. mcp_unapplied_credits lists
++-- every recorded receipt and every issued credit note with something left: what it was for, what has been applied, what is
++-- left. A void receipt, a draft or void credit note and a fully applied document are not in it. documents.view, like the
++-- receipts and credit notes themselves. Additive: one view.
++BEGIN;
++
++CREATE OR REPLACE VIEW mcp_unapplied_credits WITH (security_barrier = true) AS
++SELECT u.kind, u.document_id, u.number, u.customer_id, c.name AS customer_name, u.document_date, u.currency, u.amount, u.applied, u.amount - u.applied AS unapplied
++  FROM (SELECT 'receipt'::text AS kind, r.id AS document_id, r.number, r.customer_id, r.received_on AS document_date, r.currency, r.amount,
++               COALESCE((SELECT sum(ra.amount) FROM receipt_applications ra WHERE ra.receipt_id = r.id), 0) AS applied
++          FROM receipts r WHERE r.status = 'recorded'
++        UNION ALL
++        SELECT 'credit_note'::text, n.id, n.number, n.customer_id, n.issue_date, n.currency, n.total,
++               COALESCE((SELECT sum(ca.amount) FROM credit_applications ca WHERE ca.credit_note_id = n.id), 0)
++          FROM credit_notes n WHERE n.status = 'issued') u
++  JOIN customers c ON c.id = u.customer_id
++ WHERE u.amount - u.applied > 0 AND (SELECT gl_has_right('documents.view'));
++
++GRANT SELECT ON mcp_unapplied_credits TO gl_rw, gl_records_ro;
++
++COMMIT;
+diff --git a/html/reports/report.php b/html/reports/report.php
+index 0d33460..b334a97 100644
+--- a/html/reports/report.php
++++ b/html/reports/report.php
+@@ -1,7 +1,7 @@
+ <?php
+ declare(strict_types=1);
+ /**
+- * /reports/{report} — ar-aging, ap-aging, sales-tax, spend, revenue, customer-statement, control-check (screen `reports`; reports.view; no handler). Params: as_of, from, to, period, group_by, customer,
++ * /reports/{report} — ar-aging, ap-aging, sales-tax, spend, revenue, customer-statement, control-check, unapplied-credits (screen `reports`; reports.view; no handler). Params: as_of, from, to, period, group_by, customer,
+  * vendor, format (table | csv | print). A CSV or a print page is logged `export.download`; the table logs `screen.view` with after.report.
+  */
+ require_once dirname(__DIR__, 2) . '/app/bootstrap.php';
+@@ -10,7 +10,7 @@ require_once dirname(__DIR__, 2) . '/app/features/statements/periods.php';
+ require_once dirname(__DIR__, 2) . '/app/features/statements/queries.php';
+ require_once dirname(__DIR__, 2) . '/app/features/statements/present.php';
+ require_right('reports.view');
+-const REPORTS = ['ar-aging' => 'Who owes us', 'ap-aging' => 'Whom we owe', 'sales-tax' => 'Sales tax', 'spend' => 'Spend', 'revenue' => 'Revenue', 'customer-statement' => 'Customer statement', 'control-check' => 'Control check'];
++const REPORTS = ['ar-aging' => 'Who owes us', 'ap-aging' => 'Whom we owe', 'sales-tax' => 'Sales tax', 'spend' => 'Spend', 'revenue' => 'Revenue', 'customer-statement' => 'Customer statement', 'control-check' => 'Control check', 'unapplied-credits' => 'Unapplied credits'];
+ $slug = request_string('report');
+ if (!isset(REPORTS[$slug])) {
+     refuse(404, 'Report not found.');
+@@ -66,6 +66,10 @@ switch ($slug) {
+             $tables = [customer_statement_table($data)];
+         }
+         break;
++    case 'unapplied-credits':
++        $data = unapplied_credits($pdo, $customer);
++        $tables = unapplied_credits_tables($data);
++        break;
+     case 'control-check':
+         $data = control_check($pdo, $asOf);
+         $tables = [control_table($data, $currency)];

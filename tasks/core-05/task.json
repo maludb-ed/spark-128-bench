@@ -1,0 +1,1 @@
+{"id":"core-05","repo":"maludb-os-core","kind":"feature","languages":["php"],"files_expected":2,"summary":"Directory API GET members.php: status/kind/department/q filters, keyset paging (limit, after, next_after), and a single-member read by id","has_base_patch":false}

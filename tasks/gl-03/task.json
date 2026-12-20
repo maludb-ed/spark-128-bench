@@ -1,0 +1,1 @@
+{"id": "gl-03", "repo": "maludb-os-gl", "kind": "bugfix", "languages": ["php"], "files_expected": 1, "summary": "PHP cents conversion loses the sign of amounts between -1.00 and 0, corrupting statement subtotals, variances and running balances", "has_base_patch": true}

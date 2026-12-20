@@ -1,0 +1,55 @@
+FAIL the endpoint answers with its schema (404)
+FAIL the business timezone is in the answer
+FAIL days: seven rows Monday to Sunday, as the settings screen presents them
+FAIL at (UTC) and local (business time) are echoed
+FAIL Monday 10:00: open until 17:00
+FAIL exactly at opening: open=true, next_change="2026-03-09T17:00:00Z" (got 404 null null)
+FAIL one second before opening: open=false, next_change="2026-03-09T09:00:00Z" (got 404 null null)
+FAIL one second before closing: open=true, next_change="2026-03-09T17:00:00Z" (got 404 null null)
+FAIL exactly at closing the business is closed: open=false, next_change="2026-03-10T09:00:00Z" (got 404 null null)
+FAIL Friday evening: next opening is Monday: open=false, next_change="2026-03-16T09:00:00Z" (got 404 null null)
+FAIL Saturday: open=false, next_change="2026-03-16T09:00:00Z" (got 404 null null)
+FAIL Sunday 23:59:59: open=false, next_change="2026-03-16T09:00:00Z" (got 404 null null)
+FAIL Monday 00:00: open=false, next_change="2026-03-16T09:00:00Z" (got 404 null null)
+FAIL an offset is understood and at comes back in UTC (404 )
+FAIL seconds may be left out (404)
+FAIL an offset that crosses midnight lands on the right day
+FAIL at="yesterday": 422 invalid (404 )
+FAIL at="2026-03-09": 422 invalid (404 )
+FAIL at="2026-03-09 10:00:00": 422 invalid (404 )
+FAIL at="2026-03-09T10:00:00": 422 invalid (404 )
+FAIL at="2026-02-30T10:00:00Z": 422 invalid (404 )
+FAIL at="2026-13-01T10:00:00Z": 422 invalid (404 )
+FAIL at="2026-03-09T25:00:00Z": 422 invalid (404 )
+FAIL at="2026-03-09T10:61:00Z": 422 invalid (404 )
+FAIL at="1741514400": 422 invalid (404 )
+FAIL at="": 422 invalid (404 )
+FAIL without at the instant is now (404)
+FAIL and asking for that same instant gives the same answer
+FAIL New York, a winter Monday 09:00 EST is 14:00Z: open=true, next_change="2026-03-02T22:00:00Z" (got 404 null null)
+FAIL 13:59:59Z that day is before opening: open=false, next_change="2026-03-02T14:00:00Z" (got 404 null null)
+FAIL Friday evening before the clocks go forward: Monday opens at 09:00 EDT = 13:00Z: open=false, next_change="2026-03-09T13:00:00Z" (got 404 null null)
+FAIL Monday 13:00Z after the change is open, until 21:00Z: open=true, next_change="2026-03-09T21:00:00Z" (got 404 null null)
+FAIL Friday evening before the clocks go back: Monday opens at 09:00 EST = 14:00Z: open=false, next_change="2026-11-02T14:00:00Z" (got 404 null null)
+FAIL local is written in business time with its offset
+FAIL Sunday 21:00Z is Monday 10:00 in Auckland: open: open=true, next_change="2026-03-09T04:00:00Z" (got 404 null null)
+FAIL Friday 20:30Z is Saturday morning in Auckland: closed until Monday 09:00 (+13:00): open=false, next_change="2026-03-15T20:00:00Z" (got 404 null null)
+FAIL a half-hour offset: 03:30Z is 09:00 in Kolkata: open=true, next_change="2026-03-09T11:30:00Z" (got 404 null null)
+FAIL 03:29:59Z is not yet: open=false, next_change="2026-03-09T03:30:00Z" (got 404 null null)
+FAIL one open day: Monday waits for Wednesday 08:30: open=false, next_change="2026-03-11T08:30:00Z" (got 404 null null)
+FAIL Wednesday 12:14:59 is open: open=true, next_change="2026-03-11T12:15:00Z" (got 404 null null)
+FAIL Wednesday after closing waits a whole week: open=false, next_change="2026-03-18T08:30:00Z" (got 404 null null)
+FAIL days follow the stored hours
+FAIL weekend trading: Saturday closes, Sunday opens next: open=false, next_change="2026-03-15T11:00:00Z" (got 404 null null)
+FAIL Sunday after closing: next Saturday: open=false, next_change="2026-03-21T10:00:00Z" (got 404 null null)
+FAIL a day that opens at midnight: open=true, next_change="2026-03-09T23:59:00Z" (got 404 null null)
+FAIL its last minute is closed, the next day opens at 00:00: open=false, next_change="2026-03-10T00:00:00Z" (got 404 null null)
+FAIL no day open at all: closed, and nothing to wait for: open=false, next_change=null (got 404 null null)
+FAIL an unknown business timezone is read as UTC (404)
+FAIL no token: 401 (404)
+FAIL a wrong token: 401 (404)
+FAIL POST: 405 (404)
+PASS a read logs nothing
+FAIL business_hours_state() exists in app/features/settings/hours.php
+FAIL business_hours_state() — threw Error: Call to undefined function business_hours_state()
+1 passed, 53 failed

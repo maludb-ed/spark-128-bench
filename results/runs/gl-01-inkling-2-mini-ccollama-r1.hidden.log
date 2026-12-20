@@ -1,0 +1,32 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+== an invoice with no credit (as before)
+ok   no credit: applying 500.01 to an invoice of 500.00 is refused as an overpayment
+ok   no credit: applying exactly 500.00 is accepted and the invoice is paid
+== an invoice of 1,000.00 with a credit note of 300.00 applied
+ok   applying the full 1,000.00 is refused as an overpayment
+ok   applying 700.01 (one cent over what is owed) is refused
+ok   the refusal says the invoice is owed 700.00
+ok   applying exactly 700.00 is accepted
+ok   …and the invoice is paid: paid 700.00, credited 300.00, balance 0.00
+== changing an application that exists
+ok   raising the application from 400.00 to 750.01 is refused
+ok   raising it to exactly 750.00 is accepted and the invoice is paid
+== two receipts on one credited invoice
+ok   with 200.00 paid and 100.00 credited on 600.00, a second receipt of 300.01 is refused
+ok   …and 300.00 settles it
+== a credit that arrives between two receipts
+ok   400.00 paid, then 500.00 credited: a further 100.01 is refused
+ok   …a partial 60.00 is accepted and leaves 40.00 owed, partially paid
+== taking the credit off gives the room back
+ok   while the credit is applied, 800.00 is refused
+ok   after the credit is unapplied, the full 800.00 is accepted
+== the guard's other rules still stand
+ok   a receipt from another customer is still refused
+ok   a receipt is still never applied beyond its own amount
+ok   a receipt in another currency is still refused
+== the books
+ok   no invoice anywhere is left with a negative balance due
+ok   every invoice shows as paid exactly what its receipts applied, and as credited exactly what its credit notes applied
+DONE checks.php
+22 passed, 0 failed

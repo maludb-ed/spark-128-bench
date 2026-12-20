@@ -1,0 +1,35 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== mcp_unapplied_credits
+ok   the columns
+ok   Acme: two receipts and two credit notes with something left; the fully applied ones are not listed
+ok   beta: the one live receipt; the void receipt, the draft and the void credit note are not listed
+ok   a row carries the document's number, date, customer and currency
+ok   a credit note's date is its issue date and its amount its total
+ok   six documents in all; a customer with nothing left is absent
+ok   every row: unapplied = amount − applied > 0
+ok   nobody (no acting member) reads no row
+ok   it is a security-barrier view, readable by the application and the records server
+== GET /reports/unapplied-credits as JSON
+ok   200; report and title
+ok   data.rows: by customer (case-blind), then date — Acme's four, beta's one, Gamma's one
+ok   a row carries number, customer_id, currency (trimmed), amount and applied; ids are integers
+ok   data.totals: one per currency in currency order — EUR 40.00 (1 document), USD 705.25 (5 documents)
+ok   …with the amounts and what was applied summed too (USD: 1,805.25 and 1,100.00)
+ok   tables: one per currency (EUR, USD), each ending in a total row with the unapplied total last
+ok   …a document row names the customer and the document's number, shows amount, applied and unapplied, and links to the document
+ok   …a credit note links to /credit-notes/{id}
+ok   ?customer= narrows the rows, the totals and the tables to that customer
+ok   a customer with nothing left: no rows, no totals, no tables
+== the page and the file
+ok   the page renders with the title, both currencies' tables and the figures through the money formatter
+ok   with nothing to show the page still renders (200) and shows no table
+ok   format=csv downloads the same tables (a TOTAL line with 705.25)
+== it follows the books
+ok   applying the rest of a receipt takes it off the list; the total falls to 405.25
+ok   unapplying a credit note puts all of it back (150.00 left on it)
+== the other reports are untouched
+ok   ar-aging and control-check still answer; an unknown report is still a 404
+DONE checks.php
+28 passed, 0 failed

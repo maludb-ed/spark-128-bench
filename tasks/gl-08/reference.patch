@@ -1,0 +1,376 @@
+diff --git a/app/features/budgets/queries.php b/app/features/budgets/queries.php
+new file mode 100644
+index 0000000..162fd39
+--- /dev/null
++++ b/app/features/budgets/queries.php
+@@ -0,0 +1,55 @@
++<?php
++declare(strict_types=1);
++
++/**
++ * Budgets (db/021): one amount per income or expense account per fiscal period, read through mcp_budgets and gl_budget_vs_actual() (the database decides
++ * what an actual is — the profit and loss of the range), written to the base table under the handler's gate; gl_budget_guard() is the referee.
++ * Money is the database's numeric string; sums are in whole cents (app/money_math.php).
++ */
++
++/** Budget against actual for a range: ['rows' => [{account_id, code, name, account_type, budget, actual, variance}], 'totals' => ['income' | 'expense' | 'net' => {budget, actual, variance}]]. */
++function budget_vs_actual(PDO $pdo, string $from, string $to): array
++{
++    $st = $pdo->prepare('SELECT account_id, code, name, account_type, budget, actual, variance FROM gl_budget_vs_actual(:f, :t)');
++    $st->execute(['f' => $from, 't' => $to]);
++    $rows = array_map(static function (array $r): array { $r['account_id'] = (int) $r['account_id']; return $r; }, $st->fetchAll());
++    $sum = ['income' => ['budget' => 0, 'actual' => 0], 'expense' => ['budget' => 0, 'actual' => 0]];
++    foreach ($rows as $r) {
++        $sum[$r['account_type']]['budget'] += m_cents($r['budget']);
++        $sum[$r['account_type']]['actual'] += m_cents($r['actual']);
++    }
++    $line = static fn (int $budget, int $actual): array => ['budget' => m_str($budget), 'actual' => m_str($actual), 'variance' => m_str($actual - $budget)];
++    return ['rows' => $rows, 'totals' => ['income' => $line($sum['income']['budget'], $sum['income']['actual']), 'expense' => $line($sum['expense']['budget'], $sum['expense']['actual']),
++                                          'net' => $line($sum['income']['budget'] - $sum['expense']['budget'], $sum['income']['actual'] - $sum['expense']['actual'])]];
++}
++
++/** The budget lines of the periods lying wholly inside a range, by period then account code. */
++function find_budgets(PDO $pdo, string $from, string $to): array
++{
++    $st = $pdo->prepare('SELECT budget_id, fiscal_period_id, period_name, account_id, code, account_name, account_type, amount, note FROM mcp_budgets WHERE period_start >= :f AND period_end <= :t ORDER BY period_start, code');
++    $st->execute(['f' => $from, 't' => $to]);
++    return array_map(static function (array $r): array {
++        foreach (['budget_id', 'fiscal_period_id', 'account_id'] as $k) {
++            $r[$k] = (int) $r[$k];
++        }
++        return $r;
++    }, $st->fetchAll());
++}
++
++/** The budget line of a period and an account as a log row carries it, or null. */
++function budget_state(PDO $pdo, int $periodId, int $accountId): ?array
++{
++    $st = $pdo->prepare('SELECT id AS budget_id, amount, note FROM budgets WHERE fiscal_period_id = :p AND account_id = :a');
++    $st->execute(['p' => $periodId, 'a' => $accountId]);
++    $r = $st->fetch();
++    return $r === false ? null : ['budget_id' => (int) $r['budget_id'], 'amount' => $r['amount'], 'note' => $r['note']];
++}
++
++/** Set the budget of an account for a period (one line per pair: a second save replaces the amount). Answers the line's id. */
++function save_budget(PDO $pdo, int $periodId, int $accountId, string $amount, ?string $note, int $by): int
++{
++    $st = $pdo->prepare('INSERT INTO budgets (fiscal_period_id, account_id, amount, note, created_by, updated_by) VALUES (:p, :a, :m, :n, :by, :by)
++                         ON CONFLICT (fiscal_period_id, account_id) DO UPDATE SET amount = EXCLUDED.amount, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by RETURNING id');
++    $st->execute(['p' => $periodId, 'a' => $accountId, 'm' => $amount, 'n' => $note, 'by' => $by]);
++    return (int) $st->fetchColumn();
++}
+diff --git a/app/features/shell/nav.php b/app/features/shell/nav.php
+index 4d5c12e..be48442 100644
+--- a/app/features/shell/nav.php
++++ b/app/features/shell/nav.php
+@@ -14,6 +14,7 @@ function nav_groups(): array
+         'Books' => [
+             ['home',        '/',                  'feather-home',         'Home',               'reports.view'],
+             ['statements',  '/statements/',       'feather-file-text',    'Statements',         'reports.view'],
++            ['budgets',     '/budgets/',          'feather-target',       'Budgets',            'reports.view'],
+             ['journal',     '/journal/',          'feather-book',         'Journal',            'documents.view'],
+             ['accounts',    '/accounts/',         'feather-list',         'Chart of accounts',  'reports.view'],
+             ['periods',     '/periods/',          'feather-calendar',     'Periods',            'reports.view'],
+diff --git a/app/views/budgets/list.php b/app/views/budgets/list.php
+new file mode 100644
+index 0000000..4e53d2c
+--- /dev/null
++++ b/app/views/budgets/list.php
+@@ -0,0 +1,39 @@
++<?php /** Budget against actual (screen `budgets`). Data: range, currency, rows, totals, lines, may (write), choices, periods, pdo, notice */ ?>
++<?= view('shared/header.php', ['id' => 'budgets', 'title' => 'Budgets', 'crumbs' => [['Home', '/'], ['Budgets', null]]]) ?>
++<div class="main-content" id="budgets-content">
++    <?= view('shared/notice.php', ['notice' => $notice]) ?>
++    <form method="get" action="/budgets/" hx-get="/budgets/" hx-target="#page-content" hx-push-url="true" id="budgets-filters" class="card mb-3"><div class="card-body p-3 row g-2 align-items-end">
++        <div class="col-12 col-md-4"><label class="form-label fs-12 text-muted" for="budgets-filter-period">Period</label>
++            <select name="period" id="budgets-filter-period" class="form-select btn-touch"><?php foreach ($choices as $c): ?><option value="<?= e($c['value']) ?>" <?= $range['period'] === $c['value'] ? 'selected' : '' ?>><?= e($c['label']) ?></option><?php endforeach; ?></select></div>
++        <div class="col-12 col-md-auto"><button type="submit" class="btn btn-primary btn-touch" id="budgets-filter-apply-btn">Apply</button></div>
++    </div></form>
++    <div class="fs-12 text-muted mb-2" id="budgets-period">For <?= e($range['label']) ?> · <?= e($currency) ?></div>
++    <?php if ($rows === []): ?>
++        <div class="card mb-3"><div class="card-body text-center text-muted py-4" id="budgets-empty">No budget and nothing posted for that period.</div></div>
++    <?php else: ?>
++        <div class="card mb-3"><div class="table-responsive"><table class="table table-sm mb-0" id="budgets-table">
++            <thead><tr><th>Code</th><th>Account</th><th class="text-end">Budget</th><th class="text-end">Actual</th><th class="text-end">Variance</th></tr></thead>
++            <tbody>
++                <?php foreach ($rows as $r): $aid = (int) $r['account_id']; ?>
++                    <tr id="budget-row-<?= $aid ?>" data-type="<?= e($r['account_type']) ?>"><td class="text-muted"><?= e($r['code']) ?></td><td><?= hx_link('/accounts/' . $aid . '?from=' . rawurlencode($range['from']) . '&to=' . rawurlencode($range['to']), e($r['name'])) ?></td>
++                        <?= fmt_money_cell($r['budget'], $currency) ?><?= fmt_money_cell($r['actual'], $currency) ?><?= fmt_money_cell($r['variance'], $currency) ?></tr>
++                <?php endforeach; ?>
++                <?php foreach (['income' => 'Total income', 'expense' => 'Total expenses', 'net' => 'Net income'] as $k => $label): ?>
++                    <tr class="fw-semibold<?= $k === 'net' ? ' border-top fw-bold' : '' ?>" id="budgets-<?= $k ?>"><td></td><td><?= e($label) ?></td>
++                        <?= fmt_money_cell($totals[$k]['budget'], $currency) ?><?= fmt_money_cell($totals[$k]['actual'], $currency) ?><?= fmt_money_cell($totals[$k]['variance'], $currency) ?></tr>
++                <?php endforeach; ?>
++            </tbody>
++        </table></div></div>
++    <?php endif; ?>
++    <?php if ($may['write']): ?>
++        <form method="post" action="/budgets/save.php" hx-post="/budgets/save.php" hx-target="#flash" id="budget-form" class="card"><div class="card-header"><h5 class="card-title mb-0">Set a budget</h5></div><div class="card-body row g-2 align-items-end">
++            <?= csrf_field() ?>
++            <div class="col-12 col-md-3"><label class="form-label fs-12 text-muted" for="budget-form-field-period">Period</label>
++                <select name="period" id="budget-form-field-period" class="form-select btn-touch" required><?php foreach ($periods as $p): ?><option value="<?= (int) $p['fiscal_period_id'] ?>" <?= $range['period'] === $p['name'] ? 'selected' : '' ?>><?= e($p['name']) ?></option><?php endforeach; ?></select></div>
++            <div class="col-12 col-md-4"><label class="form-label fs-12 text-muted" for="budget-form-field-account">Account (income or expense)</label><?= account_select($pdo, 'account', null, ['income', 'expense'], [], 'required', null, 'budget-form-field-account') ?></div>
++            <div class="col-6 col-md-2"><label class="form-label fs-12 text-muted" for="budget-form-field-amount">Amount</label><input type="text" inputmode="decimal" name="amount" id="budget-form-field-amount" class="form-control btn-touch" required placeholder="2,000.00"></div>
++            <div class="col-6 col-md-3"><label class="form-label fs-12 text-muted" for="budget-form-field-note">Note</label><input type="text" name="note" id="budget-form-field-note" class="form-control btn-touch" maxlength="500"></div>
++            <div class="col-12"><button type="submit" class="btn btn-primary btn-touch w-100" id="budget-form-save-btn">Set the budget</button></div>
++        </div></form>
++    <?php endif; ?>
++</div>
+diff --git a/db/021_budgets.sql b/db/021_budgets.sql
+new file mode 100644
+index 0000000..68a7d17
+--- /dev/null
++++ b/db/021_budgets.sql
+@@ -0,0 +1,75 @@
++-- 021: BUDGETS. One amount per income or expense account per fiscal period — what the business meant to earn or spend — and the
++-- comparison a period closes on: budget, actual, variance by account.
++--   budgets              the lines (one per period and account; the amount is zero or more, in the account's own sense)
++--   gl_budget_guard()    a budget is set on an income or an expense account that is not archived
++--   mcp_budgets          the lines with their period and account named (reports.view)
++--   gl_budget_vs_actual  for a range: the budgets of the periods lying wholly inside it against the profit and loss of the same
++--                        range (gl_profit_and_loss, db/015 — year-end closing entries left out), per account; variance = actual − budget
++-- Additive: a new table, a trigger, a view and a function; nothing that exists is touched.
++BEGIN;
++
++CREATE TABLE budgets (
++    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++    fiscal_period_id bigint NOT NULL REFERENCES fiscal_periods(id) ON DELETE CASCADE,
++    account_id       bigint NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
++    amount           numeric(14,2) NOT NULL CHECK (amount >= 0),
++    note             text,
++    created_by       bigint REFERENCES members(id) ON DELETE SET NULL,
++    updated_by       bigint REFERENCES members(id) ON DELETE SET NULL,
++    created_at       timestamptz NOT NULL DEFAULT now(),
++    updated_at       timestamptz NOT NULL DEFAULT now(),
++    UNIQUE (fiscal_period_id, account_id)
++);
++CREATE INDEX budgets_account_idx ON budgets (account_id);
++CREATE INDEX budgets_created_by_idx ON budgets (created_by);
++CREATE INDEX budgets_updated_by_idx ON budgets (updated_by);
++CREATE TRIGGER budgets_touch BEFORE UPDATE ON budgets FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
++
++CREATE OR REPLACE FUNCTION gl_budget_guard() RETURNS trigger
++    LANGUAGE plpgsql AS $$
++DECLARE a accounts%ROWTYPE;
++BEGIN
++    SELECT * INTO a FROM accounts WHERE id = NEW.account_id;
++    IF a.account_type NOT IN ('income', 'expense') THEN
++        RAISE EXCEPTION 'A budget is set on an income or expense account; % % is % account', a.code, a.name,
++            CASE WHEN a.account_type IN ('asset', 'equity') THEN 'an ' ELSE 'a ' END || a.account_type;
++    END IF;
++    IF a.archived_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.account_id <> OLD.account_id) THEN
++        RAISE EXCEPTION 'Account % % is archived and takes no budget', a.code, a.name;
++    END IF;
++    RETURN NEW;
++END$$;
++CREATE TRIGGER budgets_guard BEFORE INSERT OR UPDATE ON budgets FOR EACH ROW EXECUTE FUNCTION gl_budget_guard();
++
++CREATE OR REPLACE VIEW mcp_budgets WITH (security_barrier = true) AS
++SELECT b.id AS budget_id, b.fiscal_period_id, p.name AS period_name, p.start_date AS period_start, p.end_date AS period_end, p.fiscal_year_id,
++       b.account_id, a.code, a.name AS account_name, a.account_type, b.amount, b.note, b.updated_at
++  FROM budgets b
++  JOIN fiscal_periods p ON p.id = b.fiscal_period_id
++  JOIN accounts a ON a.id = b.account_id
++ WHERE (SELECT gl_has_right('reports.view'));
++
++CREATE OR REPLACE FUNCTION gl_budget_vs_actual(p_from date, p_to date)
++    RETURNS TABLE (account_id bigint, code text, name text, account_type text, budget numeric, actual numeric, variance numeric)
++    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
++    WITH bud AS (
++        SELECT b.account_id, sum(b.amount) AS amount
++          FROM budgets b JOIN fiscal_periods p ON p.id = b.fiscal_period_id
++         WHERE p.start_date >= p_from AND p.end_date <= p_to
++         GROUP BY b.account_id
++    ), act AS (
++        SELECT pl.account_id, pl.amount FROM gl_profit_and_loss(p_from, p_to) pl
++    )
++    SELECT a.id, a.code, a.name, a.account_type, COALESCE(bud.amount, 0), COALESCE(act.amount, 0), COALESCE(act.amount, 0) - COALESCE(bud.amount, 0)
++      FROM accounts a
++      LEFT JOIN bud ON bud.account_id = a.id
++      LEFT JOIN act ON act.account_id = a.id
++     WHERE gl_has_right('reports.view') AND (bud.account_id IS NOT NULL OR act.account_id IS NOT NULL)
++     ORDER BY CASE a.account_type WHEN 'income' THEN 1 ELSE 2 END, a.code;
++$$;
++
++GRANT SELECT, INSERT, UPDATE, DELETE ON budgets TO gl_rw;
++GRANT SELECT ON mcp_budgets TO gl_rw, gl_records_ro;
++GRANT EXECUTE ON FUNCTION gl_budget_vs_actual(date, date) TO gl_rw, gl_records_ro;
++
++COMMIT;
+diff --git a/docs/gl-action-manifest.md b/docs/gl-action-manifest.md
+index e90a22c..f4353f7 100644
+--- a/docs/gl-action-manifest.md
++++ b/docs/gl-action-manifest.md
+@@ -386,6 +386,20 @@ Actions (base `/settings/recurring/`):
+ | `recurring_run` | `run.php` | **template** (drafted now for its next date), run_date | — | | | `recurring.run` | journal |
+ | `recurring_delete` | `delete.php` | **template** | — | ✔ | deletion | `recurring.delete` | admin |
+ 
++## Budgets
++
++Screens:
++
++| Screen id | URL | When the user wants… |
++| --- | --- | --- |
++| `budgets` | `/budgets/` | the budget against the actuals by account for a fiscal period or year, with the variance; to set a budget (params: `period`) |
++
++Actions (base `/budgets/`):
++
++| Action | File | Params | Undo | Confirm | Agent approval | Log | Who |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| `budget_save` | `/budgets/save.php` | **period**, **account** (an income or expense account), **amount** (zero or more), note | restore prior | | | `budget.save` | periods |
++
+ ## Public door (no session; not an action)
+ 
+ | Screen id | URL | What happens there |
+diff --git a/html/budgets/index.php b/html/budgets/index.php
+new file mode 100644
+index 0000000..16f1002
+--- /dev/null
++++ b/html/budgets/index.php
+@@ -0,0 +1,21 @@
++<?php
++declare(strict_types=1);
++/** /budgets/ — budget against actual by account for a fiscal period or year, and the form that sets a budget (screen `budgets`; reports.view; the form needs periods.manage). Params: period, from, to. */
++require_once dirname(__DIR__, 2) . '/app/bootstrap.php';
++require_once dirname(__DIR__, 2) . '/app/features/accounts/queries.php';
++require_once dirname(__DIR__, 2) . '/app/features/statements/periods.php';
++require_once dirname(__DIR__, 2) . '/app/features/budgets/queries.php';
++require_right('reports.view');
++$pdo = db();
++$range = period_range($pdo, ['period' => request_string('period'), 'from' => valid_date_param('from') ?? '', 'to' => valid_date_param('to') ?? '']);
++$currency = trim((string) $pdo->query('SELECT gl_base_currency()')->fetchColumn());
++$bva = budget_vs_actual($pdo, $range['from'], $range['to']);
++$lines = find_budgets($pdo, $range['from'], $range['to']);
++$may = ['write' => has_right('periods.manage')];
++log_screen_view($pdo, 'budgets');
++if (wants_json()) {
++    respond_screen(['period' => $range, 'currency' => $currency, 'rows' => $bva['rows'], 'totals' => $bva['totals'], 'budgets' => $lines, 'may' => $may]);
++}
++$periods = $pdo->query('SELECT fiscal_period_id, name FROM mcp_fiscal_periods ORDER BY start_date')->fetchAll();
++render_screen('Budgets', view('budgets/list.php', ['range' => $range, 'currency' => $currency, 'rows' => $bva['rows'], 'totals' => $bva['totals'], 'lines' => $lines, 'may' => $may, 'choices' => period_choices($pdo), 'periods' => $periods, 'pdo' => $pdo,
++    'notice' => gl_notice($_GET['notice'] ?? null, ['saved' => ['success', 'The budget is set.']])]), ['activeNav' => 'budgets', 'screen' => 'budgets', 'entity' => 'budget']);
+diff --git a/html/budgets/save.php b/html/budgets/save.php
+new file mode 100644
+index 0000000..4d69c56
+--- /dev/null
++++ b/html/budgets/save.php
+@@ -0,0 +1,45 @@
++<?php
++declare(strict_types=1);
++/** Action `budget_save` (log `budget.save` with period_id; after: account_id, code, period, amount, currency): periods.manage. One line per period and account — a second save replaces the amount. gl_budget_guard() is the referee. */
++require_once dirname(__DIR__, 2) . '/app/bootstrap.php';
++require_once dirname(__DIR__, 2) . '/app/features/budgets/queries.php';
++gl_handler_begin();
++require_right('periods.manage');
++$pdo = db();
++$me = (int) current_member_id();
++$errors = [];
++$period = null;
++$raw = (string) (req_val('period') ?? req_val('period_id') ?? '');
++if ($raw !== '') {
++    $st = $pdo->prepare('SELECT fiscal_period_id, name FROM mcp_fiscal_periods WHERE name = :n OR fiscal_period_id::text = :n');
++    $st->execute(['n' => $raw]);
++    $period = $st->fetch() ?: null;
++}
++if ($period === null) {
++    $errors['period'] = $raw === '' ? 'Say which period the budget is for.' : 'No fiscal period is called ' . $raw . '.';
++}
++$accountField = req_has('account') || !req_has('account_id') ? 'account' : 'account_id';
++$account = gl_ref($pdo, $accountField, null, 'SELECT 1 FROM accounts WHERE id = :id', 'account', $errors, false);
++if (!req_has($accountField)) {
++    $errors['account'] = 'Say which account the budget is for.';
++}
++$amount = parse_money(req_val('amount'));
++if ($amount === null || (float) $amount < 0) {
++    $errors['amount'] = 'The budget is an amount of zero or more, like 2,000.00.';
++}
++if ($errors !== []) {
++    gl_refuse_fields($errors);
++}
++$periodId = (int) $period['fiscal_period_id'];
++$before = budget_state($pdo, $periodId, (int) $account);
++$note = req_has('note') ? ((string) req_val('note') === '' ? null : mb_substr((string) req_val('note'), 0, 500)) : ($before['note'] ?? null);
++$id = gl_guard($pdo, static function () use ($pdo, $me, $periodId, $period, $account, $amount, $note, $before): int {
++    $pdo->beginTransaction();
++    $id = save_budget($pdo, $periodId, (int) $account, (string) $amount, $note, $me);
++    $code = (string) $pdo->query('SELECT code FROM accounts WHERE id = ' . (int) $account)->fetchColumn();
++    log_activity($pdo, 'budget.save', 'budget', $id, ['period_id' => $periodId, 'before' => $before === null ? null : ['amount' => $before['amount']],
++        'after' => ['account_id' => (int) $account, 'code' => $code, 'period' => $period['name'], 'amount' => $amount, 'currency' => trim((string) $pdo->query('SELECT gl_base_currency()')->fetchColumn())]]);
++    $pdo->commit();
++    return $id;
++});
++gl_done('Set the budget for ' . $period['name'], $id, gl_land(return_path('/budgets/?period=' . rawurlencode($period['name'])), 'saved'), 'budgetChanged', ['budget_id' => $id, 'period_id' => $periodId, 'account_id' => (int) $account, 'amount' => $amount]);
+diff --git a/mcp/action_registry.json b/mcp/action_registry.json
+index 5918420..24745fd 100644
+--- a/mcp/action_registry.json
++++ b/mcp/action_registry.json
+@@ -1,6 +1,6 @@
+ {
+     "generated_from": "docs/business-os-action-manifest.md",
+-    "generated_at": "2026-10-05T12:23:23+00:00",
++    "generated_at": "2026-11-22T18:00:21+00:00",
+     "screens": {
+         "dashboard": {
+             "screen": "dashboard",
+@@ -983,6 +983,17 @@
+             "params": [],
+             "built": true,
+             "stub": false
++        },
++        "budgets": {
++            "screen": "budgets",
++            "url": "/budgets/",
++            "section": "Budgets",
++            "when": "the budget against the actuals by account for a fiscal period or year, with the variance; to set a budget",
++            "params": [
++                "period"
++            ],
++            "built": true,
++            "stub": false
+         }
+     },
+     "actions": {
+@@ -5398,6 +5409,43 @@
+             "log_event": "recurring.delete",
+             "who": "admin",
+             "built": true
++        },
++        "budget_save": {
++            "action": "budget_save",
++            "section": "Budgets",
++            "endpoint": "/budgets/save.php",
++            "params": [
++                {
++                    "name": "period",
++                    "required": true,
++                    "repeated": false,
++                    "hint": ""
++                },
++                {
++                    "name": "account",
++                    "required": true,
++                    "repeated": false,
++                    "hint": "an income or expense account"
++                },
++                {
++                    "name": "amount",
++                    "required": true,
++                    "repeated": false,
++                    "hint": "zero or more"
++                },
++                {
++                    "name": "note",
++                    "required": false,
++                    "repeated": false,
++                    "hint": ""
++                }
++            ],
++            "undo": "restore prior",
++            "confirm": false,
++            "approval": null,
++            "log_event": "budget.save",
++            "who": "periods",
++            "built": true
+         }
+     }
+ }

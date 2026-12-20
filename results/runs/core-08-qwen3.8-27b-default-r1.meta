@@ -1,0 +1,2 @@
+task=core-08 repo=maludb-os-core model=qwen3.8-27b thinking=off exit=0 seconds=826
+hidden_exit=1 hidden_summary=18 passed, 39 failed

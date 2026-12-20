@@ -1,0 +1,47 @@
+ok   fixture: a ticket for Priya in IT help with 4 public messages and 1 note
+== the partial for support staff
+ok   200, and a bare fragment: no <html>, no <body>, no shell
+ok   the root element is #ticket-peek-<id>
+ok   it names the ticket: the number inside the link #ticket-peek-<id>-open to /tickets/<id>
+ok   the subject is shown escaped — no raw <script>
+ok   the status label is shown
+ok   by default the LAST three messages, oldest first
+ok   each message carries data-kind; the note is marked internal_note
+ok   staff see the note's text
+ok   the author's name is shown
+ok   a long body is cut by the repo's excerpt(): whitespace collapsed, 199 characters + "…", multibyte-safe
+ok   #ticket-peek-<id>-more says how many earlier messages are not shown (2)
+ok   n=2 shows the last two; "3 earlier messages"
+ok   n=4: "1 earlier message" (singular)
+ok   n=5 shows all five and no "more" element
+ok   message bodies are escaped — no raw <img onerror>
+ok   n above 10 is 10; n=0, a negative n and a non-number fall back to 3
+ok   an HTMX request gets the same bare fragment
+== the requester's own ticket: no internals
+ok   Priya (the requester) may peek at her own ticket: 200
+ok   she never gets the note: neither its text nor an internal_note element
+ok   she gets the four public messages in order
+ok   her default peek is the last three PUBLIC messages, and "1 earlier message" counts only what she may see
+== who may not
+ok   a ticket the caller may not see is 404 (Priya on someone else's ticket)
+ok   …and its subject does not leak
+ok   a collaborator of another queue: 404
+ok   an unknown ticket: 404
+ok   no ticket named: 422
+ok   nobody signed in: JSON 401, a browser is sent away (302), never the ticket
+== JSON
+ok   JSON: data.ticket has ticket_id, number, subject, status (the key), status_label, priority
+ok   JSON: data.messages are the last three {message_id, kind, author, excerpt, created_at}, oldest first
+ok   JSON: the excerpt is cut like the HTML one
+ok   JSON: total = 5 and earlier = 2 for staff
+ok   JSON for the requester: total = 4, earlier = 1, no note
+== a peek is not a visit
+ok   peeking writes no activity row and marks no notification read
+ok   a ticket with no visible message says so without failing (200)
+== the inbox row
+ok   the inbox still renders and lists the ticket
+ok   each row has the button #ticket-row-<id>-peek with hx-get to the peek of that ticket
+ok   …targeting the region #ticket-row-<id>-peek-region, which exists in the row
+ok   another row has its own button and region
+ok   the ticket page itself still opens
+40 passed, 0 failed

@@ -1,0 +1,2 @@
+task=core-05 repo=maludb-os-core model=inkling-2-mini thinking=ccollama exit=124 seconds=2403
+hidden_exit=1 hidden_summary=10 passed, 48 failed

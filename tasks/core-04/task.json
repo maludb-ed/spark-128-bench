@@ -1,0 +1,1 @@
+{"id":"core-04","repo":"maludb-os-core","kind":"feature","languages":["php","sql"],"files_expected":3,"summary":"Idempotency key for application texts (POST /api/v1/notify/sms.php): migration db/198 with a partial unique index, replay answers the original notification, conflicting reuse is 409","has_base_patch":false}

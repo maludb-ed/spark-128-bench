@@ -1,0 +1,58 @@
+PASS the script parses (bash -n)
+PASS all four from a directory: exit 0 (want '0', got '0')
+PASS four calls of app_install.php (want '4', got '4')
+PASS in the defaults' order, each from its repository (want 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces')
+PASS each an apply (want 'apply apply apply apply', got 'apply apply apply apply')
+PASS the kernel's own bin/app_install.php is what php runs
+PASS with --hire-agents --grant-standing-departments and nothing else (want '--hire-agents --grant-standing-departments', got '--hire-agents --grant-standing-departments')
+PASS the '== <key> from <repository>' line is still printed
+PASS the installer's own output still reaches stdout
+FAIL the summary lists each application as installed (want 'hr: installed|projects: installed|helpdesk: installed|spaces: installed', got '')
+FAIL the summary is the end of the output: '== summary' then one line per application
+PASS with options: four calls (want '4', got '4')
+PASS every other option reaches app_install.php as it was written, a value with a space still one argument (want '--hire-agents|--grant-standing-departments|--by|olive owner@example.test|--domain|example.test|--scheme|https|--no-restart', got '--hire-agents|--grant-standing-departments|--by|olive owner@example.test|--domain|example.test|--scheme|https|--no-restart')
+PASS a source directory with a space in its name is one argument (want '/tmp/core08.wqkaM6/with space/maludb-os-hr', got '/tmp/core08.wqkaM6/with space/maludb-os-hr')
+PASS --plan: exit 0 (want '0', got '0')
+FAIL --plan runs app_install.php plan for each (want 'plan plan plan plan', got 'apply apply apply apply')
+FAIL --plan itself is not passed on (want '--hire-agents|--grant-standing-departments|--domain|example.test', got '--hire-agents|--grant-standing-departments|--plan|--domain|example.test')
+FAIL the summary says planned (want 'hr: planned|projects: planned|helpdesk: planned|spaces: planned', got '')
+FAIL --plan between other options (want 'plan plan plan plan|--hire-agents --grant-standing-departments --by a@example.test --scheme https', got 'apply apply apply apply|--hire-agents --grant-standing-departments --by a@example.test --plan --scheme https')
+FAIL --only projects,hr: those two, in the defaults' order (want 'all/maludb-os-hr all/maludb-os-projects', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces')
+FAIL the summary lists only what was selected (want 'hr: installed|projects: installed', got '')
+FAIL --only and its list are not passed on (want '--hire-agents --grant-standing-departments', got '--hire-agents --grant-standing-departments --only projects,hr')
+FAIL --only=spaces (the = form) (want 'all/maludb-os-spaces|--hire-agents --grant-standing-departments --domain example.test', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces|--hire-agents --grant-standing-departments --only=spaces --domain example.test')
+FAIL --skip helpdesk (want 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-spaces', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces')
+FAIL --skip=hr,spaces with --plan (want 'all/maludb-os-projects all/maludb-os-helpdesk|plan plan', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces|apply apply apply apply')
+FAIL --only and --skip together: only, then minus skip (want 'all/maludb-os-hr all/maludb-os-spaces', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces')
+FAIL --only given twice: the lists are joined (want 'all/maludb-os-hr all/maludb-os-spaces', got 'all/maludb-os-hr all/maludb-os-projects all/maludb-os-helpdesk all/maludb-os-spaces')
+FAIL no source: the default GitHub prefix, with --only (want 'https://github.com/maludb/maludb-os-helpdesk.git|1', got 'https://github.com/maludb/maludb-os-hr.git|4')
+FAIL '--only crm': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--only hr,crm': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--skip payroll': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--only': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--skip': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--only --plan': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--only hr --skip hr': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--skip hr,projects,helpdesk,spaces': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL '--only=': exit 2, a message on stderr, app_install.php never run (exit 0, 4 calls)
+FAIL the message names the key that is not a default application
+FAIL projects fails: the other applications are still tried (want '4', got '2')
+FAIL and the exit status is 1 (want '1', got '3')
+FAIL the summary names the failure and its exit status (want 'hr: installed|projects: failed (exit 3)|helpdesk: installed|spaces: installed', got '')
+FAIL two failures under --plan: all four tried, exit 1 (want '4|1', got '1|5')
+FAIL each with its own exit status (want 'hr: failed (exit 5)|projects: planned|helpdesk: planned|spaces: failed (exit 7)', got '')
+FAIL the only application failing: exit 1 (want '1|spaces: failed (exit 1)', got '1|')
+FAIL a failure that was skipped never happens: exit 0 (want '0|3', got '9|3')
+PASS no repository for helpdesk: the other three are installed, exit 0 (want '0|3', got '0|3')
+FAIL the summary says it was skipped (want 'hr: installed|projects: installed|helpdesk: skipped (no repository)|spaces: installed', got '')
+PASS and stderr still says which repository was not found
+FAIL a failure and a missing repository in one run (want '1|hr: installed|projects: failed (exit 4)|helpdesk: skipped (no repository)|spaces: installed', got '4|')
+PASS maludb-os-<key>/ wins over <key>/, <key>/ is found, a directory without maludb-os.json is not a repository (want 'mixed/maludb-os-hr mixed/projects', got 'mixed/maludb-os-hr mixed/projects')
+FAIL and the summary follows (want '0|hr: installed|projects: installed|helpdesk: skipped (no repository)|spaces: skipped (no repository)', got '0|')
+FAIL the <key>/ layout (want '/tmp/core08.wqkaM6/short/spaces', got '/tmp/core08.wqkaM6/short/hr')
+PASS an https prefix (trailing slash dropped) names maludb-os-<key>.git (want 'https://git.example.test/acme/maludb-os-hr.git https://git.example.test/acme/maludb-os-projects.git https://git.example.test/acme/maludb-os-helpdesk.git https://git.example.test/acme/maludb-os-spaces.git', got 'https://git.example.test/acme/maludb-os-hr.git https://git.example.test/acme/maludb-os-projects.git https://git.example.test/acme/maludb-os-helpdesk.git https://git.example.test/acme/maludb-os-spaces.git')
+PASS a git@ prefix (want 'git@git.example.test:acme/maludb-os-hr.git', got 'git@git.example.test:acme/maludb-os-hr.git')
+FAIL --help: exit 0, usage naming --plan, --only and --skip on stdout, nothing run
+FAIL -h: exit 0, usage naming --plan, --only and --skip on stdout, nothing run
+FAIL --help after a source: still only the usage
+18 passed, 39 failed

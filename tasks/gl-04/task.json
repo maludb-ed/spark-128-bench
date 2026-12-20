@@ -1,0 +1,1 @@
+{"id": "gl-04", "repo": "maludb-os-gl", "kind": "feature", "languages": ["sql", "php"], "files_expected": 4, "summary": "Recursive roll-up of account balances over sub-accounts (SQL function in a new migration) surfaced in the chart's JSON and account cards", "has_base_patch": false}

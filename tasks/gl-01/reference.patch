@@ -1,0 +1,32 @@
+diff --git a/db/021_receipt_application_counts_credits.sql b/db/021_receipt_application_counts_credits.sql
+new file mode 100644
+index 0000000..1704bbe
+--- /dev/null
++++ b/db/021_receipt_application_counts_credits.sql
+@@ -0,0 +1,26 @@
++-- 021: A RECEIPT NEVER OVERPAYS AN INVOICE THAT CARRIES A CREDIT (found on an invoice left with a negative balance due).
++-- gl_receipt_application_guard (db/010) measured what an invoice is owed as its total less the OTHER receipts applied to it and
++-- forgot the credit notes applied to it, so an invoice with a credit accepted money up to its full total and went below zero.
++-- What is owed is the total less the credits less the other receipts — the same arithmetic the bill's guard (db/011) and the
++-- credit application's guard already use. Additive: the trigger function is replaced; the trigger and every table stay.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION gl_receipt_application_guard() RETURNS trigger
++    LANGUAGE plpgsql AS $$
++DECLARE r receipts%ROWTYPE; i invoices%ROWTYPE; applied numeric(14,2); owed numeric(14,2);
++BEGIN
++    SELECT * INTO r FROM receipts WHERE id = NEW.receipt_id;
++    SELECT * INTO i FROM invoices WHERE id = NEW.invoice_id;
++    IF r.status <> 'recorded' THEN RAISE EXCEPTION 'Receipt % is void', r.number; END IF;
++    IF i.status NOT IN ('issued', 'sent', 'viewed', 'partially_paid') THEN RAISE EXCEPTION 'Invoice % is % and takes no payment', COALESCE(i.number, i.id::text), i.status; END IF;
++    IF r.customer_id <> i.customer_id THEN RAISE EXCEPTION 'Receipt % is from another customer than invoice %', r.number, i.number; END IF;
++    IF r.currency <> i.currency THEN RAISE EXCEPTION 'Receipt % (%) and invoice % (%) are in different currencies', r.number, r.currency, i.number, i.currency; END IF;
++    SELECT COALESCE(sum(amount), 0) INTO applied FROM receipt_applications WHERE receipt_id = NEW.receipt_id AND invoice_id <> NEW.invoice_id;
++    IF applied + NEW.amount > r.amount THEN RAISE EXCEPTION 'Receipt % is %; % is already applied and % more would exceed it', r.number, r.amount, applied, NEW.amount; END IF;
++    SELECT COALESCE(sum(amount), 0) INTO applied FROM receipt_applications WHERE invoice_id = NEW.invoice_id AND receipt_id <> NEW.receipt_id;
++    owed := i.total - i.amount_credited - applied;
++    IF NEW.amount > owed THEN RAISE EXCEPTION 'Invoice % is owed %; applying % would overpay it', i.number, owed, NEW.amount; END IF;
++    RETURN NEW;
++END$$;
++
++COMMIT;

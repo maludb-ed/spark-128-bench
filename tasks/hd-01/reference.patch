@@ -1,0 +1,59 @@
+diff --git a/db/017_business_hours_zone_fix.sql b/db/017_business_hours_zone_fix.sql
+new file mode 100644
+index 0000000..fa2344c
+--- /dev/null
++++ b/db/017_business_hours_zone_fix.sql
+@@ -0,0 +1,53 @@
++-- 017: hd_business_add_minutes() answered the schedule's LOCAL wall-clock time as if it were in the session's zone, so a
++-- schedule outside UTC gave due times off by its UTC offset. Re-created whole; the one change is the conversion back to an
++-- instant in the schedule's zone on the way out. Existing sla_targets rows are not recomputed.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION hd_business_add_minutes(p_from timestamptz, p_minutes integer, p_schedule_id bigint) RETURNS timestamptz
++    LANGUAGE plpgsql STABLE AS $$
++DECLARE
++    v_tz text; v_left numeric := p_minutes; v_day date; v_local timestamp; v_cursor timestamp; v_open timestamp; v_close timestamp;
++    v_iv record; v_days integer := 0;
++BEGIN
++    IF p_minutes IS NULL OR p_from IS NULL THEN
++        RETURN NULL;
++    END IF;
++    IF p_schedule_id IS NULL THEN
++        RETURN p_from + make_interval(mins => p_minutes);
++    END IF;
++    SELECT timezone INTO v_tz FROM business_hours WHERE id = p_schedule_id;
++    IF v_tz IS NULL THEN
++        RETURN p_from + make_interval(mins => p_minutes);
++    END IF;
++    v_local := p_from AT TIME ZONE v_tz;
++    v_day := v_local::date;
++    v_cursor := v_local;
++    WHILE v_days < 400 LOOP
++        IF NOT EXISTS (SELECT 1 FROM business_hours_holidays h WHERE h.schedule_id = p_schedule_id AND h.holiday = v_day) THEN
++            FOR v_iv IN SELECT opens_at, closes_at FROM business_hours_intervals
++                         WHERE schedule_id = p_schedule_id AND weekday = EXTRACT(DOW FROM v_day)::int ORDER BY opens_at LOOP
++                v_open := v_day + v_iv.opens_at;
++                v_close := v_day + v_iv.closes_at;
++                IF v_close <= v_cursor THEN
++                    CONTINUE;
++                END IF;
++                IF v_cursor < v_open THEN
++                    v_cursor := v_open;
++                END IF;
++                IF EXTRACT(EPOCH FROM (v_close - v_cursor)) / 60 >= v_left THEN
++                    RETURN (v_cursor + make_interval(secs => v_left * 60)) AT TIME ZONE v_tz;
++                END IF;
++                v_left := v_left - EXTRACT(EPOCH FROM (v_close - v_cursor)) / 60;
++                v_cursor := v_close;
++            END LOOP;
++        END IF;
++        v_days := v_days + 1;
++        v_day := v_day + 1;
++        v_cursor := v_day::timestamp;
++    END LOOP;
++    RETURN NULL;
++END$$;
++
++GRANT EXECUTE ON FUNCTION hd_business_add_minutes(timestamptz, integer, bigint) TO helpdesk_rw, helpdesk_records_ro;
++
++COMMIT;

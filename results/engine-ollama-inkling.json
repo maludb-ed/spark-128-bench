@@ -1,0 +1,64 @@
+{
+ "model": "inkling-2-mini",
+ "base": "http://127.0.0.1:11434/v1",
+ "no_think": false,
+ "started": "2026-11-25 09:34:51",
+ "prompt_sizes": [
+  {
+   "target": 2000,
+   "prompt_tokens": 2573,
+   "cold_ttft_s": 11.62,
+   "cold_prefill_tps": 221.4,
+   "warm_ttft_s": 0.326,
+   "warm_cached_tokens": 2569,
+   "decode_tps_at_depth": 36.26
+  },
+  {
+   "target": 30000,
+   "prompt_tokens": 38110,
+   "cold_ttft_s": 158.714,
+   "cold_prefill_tps": 240.1,
+   "warm_ttft_s": 0.569,
+   "warm_cached_tokens": 38106,
+   "decode_tps_at_depth": 29.38
+  },
+  {
+   "target": 97000,
+   "error": "500 {\"error\":{\"message\":\"an error was encountered while running the model: GGML_ASSERT(s2 \\u003c= std::numeric_limits\\u003cuint32_t\\u003e::max()) failed\",\"type\":\"api_error\",\"param\":null,\"code\":null}}\n"
+  }
+ ],
+ "content": [
+  {
+   "task": "php_code",
+   "ttft_s": 7.518,
+   "total_s": 26.293,
+   "completion_tokens": 700,
+   "decode_tps": 37.28,
+   "reasoning_chars": 2207,
+   "error": null
+  },
+  {
+   "task": "plpgsql",
+   "ttft_s": 0.354,
+   "total_s": 18.984,
+   "completion_tokens": 700,
+   "decode_tps": 37.57,
+   "reasoning_chars": 2414,
+   "error": null
+  },
+  {
+   "task": "prose",
+   "ttft_s": 0.315,
+   "total_s": 18.913,
+   "completion_tokens": 700,
+   "decode_tps": 37.64,
+   "reasoning_chars": 2366,
+   "error": null
+  }
+ ],
+ "tool": {
+  "tool_calls": "read_file{\"path\":\"lib/auth.php\",\"start_line\":40}",
+  "text": "",
+  "error": null
+ }
+}

@@ -1,0 +1,15 @@
+diff --git a/html/canned/apply.php b/html/canned/apply.php
+index 1968d88..b030618 100644
+--- a/html/canned/apply.php
++++ b/html/canned/apply.php
+@@ -46,8 +46,8 @@ if (!$send) {
+     }
+     $current = (string) req_val('body');
+     $caret = req_val('caret');
+-    $pos = $caret !== null && $caret !== '' && filter_var($caret, FILTER_VALIDATE_INT) !== false ? max(0, min(strlen($current), (int) $caret)) : strlen($current);
+-    $merged = substr($current, 0, $pos) . ($pos > 0 && !str_ends_with(substr($current, 0, $pos), "\n") ? "\n" : '') . $text . substr($current, $pos);
++    $pos = $caret !== null && $caret !== '' && filter_var($caret, FILTER_VALIDATE_INT) !== false ? max(0, min(mb_strlen($current), (int) $caret)) : mb_strlen($current);
++    $merged = mb_substr($current, 0, $pos) . ($pos > 0 && !str_ends_with(mb_substr($current, 0, $pos), "\n") ? "\n" : '') . $text . mb_substr($current, $pos);
+     echo '<textarea name="body" id="ticket-reply-form-field-body" class="form-control mb-2 composer-body" rows="6" required maxlength="20000" placeholder="Write to the requester…">' . e($merged) . '</textarea>';
+     echo '<div id="ticket-reply-canned-effects" hx-swap-oob="true" class="mb-2">';
+     if ($words !== []) {

@@ -1,0 +1,69 @@
+{
+ "model": "nano-mxfp4",
+ "base": "http://127.0.0.1:8005/v1",
+ "no_think": false,
+ "started": "2026-12-19 15:57:10",
+ "prompt_sizes": [
+  {
+   "target": 2000,
+   "prompt_tokens": 1847,
+   "cold_ttft_s": 6.918,
+   "cold_prefill_tps": 267.0,
+   "warm_ttft_s": 0.56,
+   "warm_cached_tokens": null,
+   "decode_tps_at_depth": 45.67
+  },
+  {
+   "target": 30000,
+   "prompt_tokens": 28727,
+   "cold_ttft_s": 9.643,
+   "cold_prefill_tps": 2979.1,
+   "warm_ttft_s": 0.566,
+   "warm_cached_tokens": null,
+   "decode_tps_at_depth": 51.05
+  },
+  {
+   "target": 120000,
+   "prompt_tokens": 110500,
+   "cold_ttft_s": 39.311,
+   "cold_prefill_tps": 2810.9,
+   "warm_ttft_s": 0.564,
+   "warm_cached_tokens": null,
+   "decode_tps_at_depth": 50.44
+  }
+ ],
+ "content": [
+  {
+   "task": "php_code",
+   "ttft_s": 0.827,
+   "total_s": 18.641,
+   "completion_tokens": 700,
+   "decode_tps": 39.3,
+   "reasoning_chars": 3199,
+   "error": null
+  },
+  {
+   "task": "plpgsql",
+   "ttft_s": 0.417,
+   "total_s": 18.777,
+   "completion_tokens": 700,
+   "decode_tps": 38.13,
+   "reasoning_chars": 3402,
+   "error": null
+  },
+  {
+   "task": "prose",
+   "ttft_s": 0.882,
+   "total_s": 19.603,
+   "completion_tokens": 700,
+   "decode_tps": 37.39,
+   "reasoning_chars": 2895,
+   "error": null
+  }
+ ],
+ "tool": {
+  "tool_calls": "read_file{\"path\": \"lib/auth.php\", \"start_line\": 40}",
+  "text": "",
+  "error": null
+ }
+}

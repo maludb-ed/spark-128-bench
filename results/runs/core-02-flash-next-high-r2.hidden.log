@@ -1,0 +1,25 @@
+PASS the full feed answers (200, full, schema)
+PASS the full feed lists the six live memberships (got 6)
+PASS none of them has left
+PASS members and departments are in the full feed
+PASS nothing changed since the cursor: no memberships in the feed
+PASS removing Ann from HR through the API (200)
+PASS the feed since the cursor carries Ann's HR membership (got 1 row(s))
+PASS and it says she has left (left_at set)
+PASS left_at is a UTC timestamp
+PASS memberships nobody touched are not in it
+PASS exactly one membership changed (got 1)
+PASS a membership made admin is in the feed, live
+PASS the earlier departure is not repeated after a later cursor
+PASS a departure recorded by the kernel itself reaches the feed
+PASS someone leaving two departments at once: both departures are in the feed
+PASS three memberships changed in that interval (got 3)
+PASS leaving and rejoining in one interval: the ended membership and the new live one are both there (1 left, 1 live)
+PASS since the first cursor the feed holds all five departures (got 5)
+PASS a full feed still lists live memberships only (got 2)
+PASS GET memberships.php still lists live memberships only
+PASS a cursor in the future answers nothing
+PASS a suspended member is the one member in the next feed
+PASS a cursor that is not a timestamp is 422 (422)
+PASS no token is 401 (401)
+24 passed, 0 failed

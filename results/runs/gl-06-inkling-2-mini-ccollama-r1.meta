@@ -1,0 +1,2 @@
+task=gl-06 repo=maludb-os-gl model=inkling-2-mini thinking=ccollama exit=124 seconds=2402
+hidden_exit=1 hidden_summary=5 passed, 33 failed

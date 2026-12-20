@@ -1,0 +1,1 @@
+{"id": "gl-08", "repo": "maludb-os-gl", "kind": "large-feature", "languages": ["sql", "plpgsql", "php", "html", "markdown"], "files_expected": 8, "summary": "Budgets slice: table + guard trigger + mcp view + budget-vs-actual function, feature queries, screen and save action with rights/CSRF/logging, menu item, action manifest and regenerated registry", "has_base_patch": false}

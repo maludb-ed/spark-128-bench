@@ -1,0 +1,1 @@
+{"id": "hd-02", "repo": "maludb-os-helpdesk", "kind": "bugfix", "languages": ["php"], "files_expected": 1, "summary": "HTMX canned-response insert cuts the draft by bytes instead of characters, misplacing the text and corrupting UTF-8 when the draft has non-ASCII text before the caret", "has_base_patch": true}

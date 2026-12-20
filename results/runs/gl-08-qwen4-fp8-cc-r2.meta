@@ -1,0 +1,2 @@
+task=gl-08 repo=maludb-os-gl model=qwen4-fp8 thinking=cc exit=0 seconds=2325
+hidden_exit=1 hidden_summary=59 passed, 1 failed

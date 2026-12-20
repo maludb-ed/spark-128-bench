@@ -1,0 +1,77 @@
+[
+    [
+        "heading and paragraph",
+        "# Title\n\nSome *italic* and **bold** text with `code`.",
+        "<h2>Title</h2>\n<p>Some <em>italic</em> and <strong>bold</strong> text with <code>code</code>.</p>"
+    ],
+    [
+        "h2 h3 and four hashes",
+        "## Two\n### Three\n#### Four",
+        "<h3>Two</h3>\n<h4>Three</h4>\n<p>#### Four</p>"
+    ],
+    [
+        "unordered list",
+        "- one\n- two **b**\n* three",
+        "<ul><li>one</li><li>two <strong>b</strong></li><li>three</li></ul>"
+    ],
+    [
+        "ordered list",
+        "1. one\n2. two\n3) three",
+        "<ol><li>one</li><li>two</li><li>three</li></ol>"
+    ],
+    [
+        "fenced code keeps pipes, tildes and brackets literally",
+        "```\n| a | b |\n|---|---|\n~~x~~ - [ ] <b>\n```",
+        "<pre><code>| a | b |\n|---|---|\n~~x~~ - [ ] &lt;b&gt;</code></pre>"
+    ],
+    [
+        "blockquote",
+        "> quoted *text*\n> more\n\nafter",
+        "<blockquote><p>quoted <em>text</em><br>\nmore</p></blockquote>\n<p>after</p>"
+    ],
+    [
+        "horizontal rules",
+        "a\n\n---\n\nb\n\n***",
+        "<p>a</p>\n<hr>\n<p>b</p>\n<hr>"
+    ],
+    [
+        "links and images",
+        "[site](https://example.com/a?b=1&c=2) [bad](javascript:alert(1)) ![pic](/kb/attachment.php?id=7) ![no](http://x/y.png) [kb](/kb/how-to)",
+        "<p><a href=\"https://example.com/a?b=1&amp;c=2\" rel=\"noopener\">site</a> [bad](javascript:alert(1)) <img src=\"/kb/attachment.php?id=7\" alt=\"pic\" class=\"img-fluid\"> ![no](http://x/y.png) <a href=\"/kb/how-to\" rel=\"noopener\">kb</a></p>"
+    ],
+    [
+        "raw html is escaped",
+        "<script>alert(1)</script> & <b>bold</b>",
+        "<p>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt;</p>"
+    ],
+    [
+        "paragraph line breaks",
+        "line one\nline two\n\nnext para",
+        "<p>line one<br>\nline two</p>\n<p>next para</p>"
+    ],
+    [
+        "a single pipe in prose is prose",
+        "use a | b to pipe\nand more",
+        "<p>use a | b to pipe<br>\nand more</p>"
+    ],
+    [
+        "a single tilde pair is prose",
+        "about ~5 or ~6 items",
+        "<p>about ~5 or ~6 items</p>"
+    ],
+    [
+        "crlf input",
+        "# T\r\n\r\n- a\r\n- b\r\n",
+        "<h2>T</h2>\n<ul><li>a</li><li>b</li></ul>"
+    ],
+    [
+        "empty input",
+        "",
+        ""
+    ],
+    [
+        "brackets in a normal list item",
+        "- see [1] and [x]y\n- [link](https://example.com)",
+        "<ul><li>see [1] and [x]y</li><li><a href=\"https://example.com\" rel=\"noopener\">link</a></li></ul>"
+    ]
+]

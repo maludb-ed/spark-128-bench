@@ -1,0 +1,124 @@
+diff --git a/app/features/sla/queries.php b/app/features/sla/queries.php
+index 23afde3..38ba80e 100644
+--- a/app/features/sla/queries.php
++++ b/app/features/sla/queries.php
+@@ -291,6 +291,39 @@ function business_preview(PDO $pdo, int $scheduleId, string $from, int $minutes)
+     return $minutes . ' minutes from ' . $start->format('l H:i') . ' lands ' . $end->format('l H:i') . ($end->format('Y-m-d') === $start->format('Y-m-d') ? '' : ' (' . $end->format('M j') . ')');
+ }
+ 
++/** The business minutes of a schedule between two moments, by hd_business_minutes_between(); both are local to the schedule's zone. Null when the schedule is unknown or a moment unreadable. */
++function business_minutes_between(PDO $pdo, int $scheduleId, string $from, string $to): ?int
++{
++    $s = find_schedule($pdo, $scheduleId);
++    if ($s === null || trim($from) === '' || trim($to) === '') {
++        return null;
++    }
++    try {
++        $zone = new DateTimeZone($s['timezone']);
++        $start = new DateTimeImmutable($from, $zone);
++        $end = new DateTimeImmutable($to, $zone);
++    } catch (Exception) {
++        return null;
++    }
++    $st = $pdo->prepare('SELECT hd_business_minutes_between(CAST(:f AS timestamptz), CAST(:t AS timestamptz), :s)');
++    $st->execute(['f' => $start->format('c'), 't' => $end->format('c'), 's' => $scheduleId]);
++    $v = $st->fetchColumn();
++    return $v === null || $v === false ? null : (int) $v;
++}
++
++/** "90 business minutes between Friday 16:30 and Monday 10:00" — the elapsed line of the hours screen; the fallbacks in words. */
++function business_elapsed_sentence(PDO $pdo, int $scheduleId, string $from, string $to): array
++{
++    if (trim($from) === '' || trim($to) === '') {
++        return [null, 'Pick two moments.'];
++    }
++    $n = business_minutes_between($pdo, $scheduleId, $from, $to);
++    if ($n === null) {
++        return [null, 'Those moments could not be read.'];
++    }
++    return [$n, $n . ' business minute' . ($n === 1 ? '' : 's') . ' between ' . (new DateTimeImmutable($from))->format('l H:i') . ' and ' . (new DateTimeImmutable($to))->format('l H:i')];
++}
++
+ /** The ticket types, for the conditions select. */
+ function find_ticket_types(PDO $pdo): array
+ {
+diff --git a/db/017_business_minutes_between.sql b/db/017_business_minutes_between.sql
+new file mode 100644
+index 0000000..211fa8b
+--- /dev/null
++++ b/db/017_business_minutes_between.sql
+@@ -0,0 +1,44 @@
++-- 017: hd_business_minutes_between() — the inverse of db/007's hd_business_add_minutes(): how many business minutes of a
++-- schedule lie between two instants (calendar minutes when the schedule is NULL or unknown). Additive: one function.
++-- Counted on the schedule's local wall clock, day by day, skipping holidays and closed days; whole minutes, rounded down.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION hd_business_minutes_between(p_from timestamptz, p_to timestamptz, p_schedule_id bigint) RETURNS integer
++    LANGUAGE plpgsql STABLE AS $$
++DECLARE
++    v_tz text; v_from timestamp; v_to timestamp; v_day date; v_secs numeric := 0; v_iv record; v_s timestamp; v_e timestamp;
++BEGIN
++    IF p_from IS NULL OR p_to IS NULL THEN
++        RETURN NULL;
++    END IF;
++    IF p_to <= p_from THEN
++        RETURN 0;
++    END IF;
++    IF p_schedule_id IS NOT NULL THEN
++        SELECT timezone INTO v_tz FROM business_hours WHERE id = p_schedule_id;
++    END IF;
++    IF v_tz IS NULL THEN
++        RETURN floor(EXTRACT(EPOCH FROM (p_to - p_from)) / 60)::integer;
++    END IF;
++    v_from := p_from AT TIME ZONE v_tz;
++    v_to := p_to AT TIME ZONE v_tz;
++    v_day := v_from::date;
++    WHILE v_day <= v_to::date LOOP
++        IF NOT EXISTS (SELECT 1 FROM business_hours_holidays h WHERE h.schedule_id = p_schedule_id AND h.holiday = v_day) THEN
++            FOR v_iv IN SELECT opens_at, closes_at FROM business_hours_intervals
++                         WHERE schedule_id = p_schedule_id AND weekday = EXTRACT(DOW FROM v_day)::int LOOP
++                v_s := GREATEST(v_day + v_iv.opens_at, v_from);
++                v_e := LEAST(v_day + v_iv.closes_at, v_to);
++                IF v_e > v_s THEN
++                    v_secs := v_secs + EXTRACT(EPOCH FROM (v_e - v_s));
++                END IF;
++            END LOOP;
++        END IF;
++        v_day := v_day + 1;
++    END LOOP;
++    RETURN floor(v_secs / 60)::integer;
++END$$;
++
++GRANT EXECUTE ON FUNCTION hd_business_minutes_between(timestamptz, timestamptz, bigint) TO helpdesk_rw, helpdesk_records_ro;
++
++COMMIT;
+diff --git a/html/settings/sla/hours.php b/html/settings/sla/hours.php
+index 14e6152..d69ba5e 100644
+--- a/html/settings/sla/hours.php
++++ b/html/settings/sla/hours.php
+@@ -2,7 +2,7 @@
+ declare(strict_types=1);
+ /**
+  * GET /settings/sla/hours?schedule= — a schedule's weekly hours and holidays (screen `business-hours-edit`; a new one without `schedule`); `?preview=1&from=&minutes=`
+- * answers the preview line. POST = action `business_hours_save` (log `business_hours.save`): name, timezone, intervals (the grid, or JSON [{weekday, opens, closes}]), is_default
++ * answers the preview line; `?elapsed=1&from=&to=` answers the business minutes between two moments. POST = action `business_hours_save` (log `business_hours.save`): name, timezone, intervals (the grid, or JSON [{weekday, opens, closes}]), is_default
+  * (a default needs at least one open day). settings.manage.
+  */
+ require_once dirname(__DIR__, 3) . '/app/bootstrap.php';
+@@ -24,6 +24,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+         echo e($sentence);
+         exit;
+     }
++    if (request_bool('elapsed') && $cur !== null) {
++        $from = request_string('from');
++        $to = request_string('to');
++        [$minutes, $sentence] = business_elapsed_sentence($pdo, $id, $from, $to);
++        if (wants_json()) {
++            respond_screen(['from' => $from, 'to' => $to, 'minutes' => $minutes, 'sentence' => $sentence]);
++        }
++        echo e($sentence);
++        exit;
++    }
+     log_screen_view($pdo, 'business-hours-edit');
+     if (wants_json()) {
+         respond_screen(['schedule' => $cur === null ? null : present_schedule($cur), 'timezones' => DateTimeZone::listIdentifiers()]);

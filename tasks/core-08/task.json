@@ -1,0 +1,1 @@
+{"id":"core-08","repo":"maludb-os-core","kind":"feature","languages":["shell"],"files_expected":1,"summary":"bin/install_default_applications.sh: --plan (dry run), --only/--skip selection, keep going after a failed application, a per-application summary and exit statuses 0/1/2","has_base_patch":false}

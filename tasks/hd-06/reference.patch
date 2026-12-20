@@ -1,0 +1,72 @@
+diff --git a/app/views/tickets/partials/peek.php b/app/views/tickets/partials/peek.php
+new file mode 100644
+index 0000000..5b3b6dc
+--- /dev/null
++++ b/app/views/tickets/partials/peek.php
+@@ -0,0 +1,17 @@
++<?php /** A ticket at a glance (the inbox row's peek). Data: t, messages (the last few, oldest first), earlier (how many are not shown), tz */ $id = (int) $t['ticket_id']; ?>
++<div id="ticket-peek-<?= $id ?>" class="ticket-peek border rounded p-2 mt-1 bg-white">
++    <div class="d-flex align-items-center gap-2 mb-1">
++        <a href="/tickets/<?= $id ?>" id="ticket-peek-<?= $id ?>-open" class="fw-semibold"><?= e($t['number']) ?></a>
++        <span class="text-truncate" id="ticket-peek-<?= $id ?>-subject"><?= e($t['subject']) ?></span>
++        <span class="badge bg-<?= e($t['status_color']) ?> ms-auto" id="ticket-peek-<?= $id ?>-status"><?= e($t['status_label']) ?></span>
++    </div>
++    <?php if ($earlier > 0): ?><div class="fs-11 text-muted" id="ticket-peek-<?= $id ?>-more"><?= (int) $earlier ?> earlier message<?= $earlier === 1 ? '' : 's' ?></div><?php endif; ?>
++    <?php if ($messages === []): ?><div class="fs-12 text-muted" id="ticket-peek-<?= $id ?>-empty">No messages yet.</div><?php endif; ?>
++    <?php foreach ($messages as $m): ?>
++    <div id="ticket-peek-message-<?= (int) $m['message_id'] ?>" class="ticket-peek-message fs-12 py-1 border-top<?= $m['kind'] === 'internal_note' ? ' bg-soft-warning' : '' ?>" data-kind="<?= e($m['kind']) ?>">
++        <span class="fw-semibold"><?= e($m['author_member_name'] ?? $m['author_requester_name'] ?? 'Help Desk') ?></span>
++        <span class="text-muted"><?= e(format_ts($m['created_at'], $tz, 'M j, g:i A')) ?></span><?= $m['kind'] === 'internal_note' ? ' <span class="badge bg-soft-warning text-warning">note</span>' : '' ?>
++        <div class="ticket-peek-excerpt"><?= e(excerpt((string) $m['body_text'])) ?></div>
++    </div>
++    <?php endforeach; ?>
++</div>
+diff --git a/app/views/tickets/partials/ticket-row.php b/app/views/tickets/partials/ticket-row.php
+index af016d4..ccb5379 100644
+--- a/app/views/tickets/partials/ticket-row.php
++++ b/app/views/tickets/partials/ticket-row.php
+@@ -3,7 +3,9 @@
+     <?php if ($bulk): ?><td><input type="checkbox" class="form-check-input" name="tickets[]" value="<?= $id ?>" id="ticket-row-<?= $id ?>-pick" aria-label="Select <?= e($t['number']) ?>"></td><?php endif; ?>
+     <td class="text-nowrap"><?= hx_link(with_back('/tickets/' . $id, $here), e($t['number']), 'fw-semibold', 'id="ticket-row-' . $id . '-number"') ?></td>
+     <td class="min-w-0"><div class="text-truncate" style="max-width: 28rem"><?= hx_link(with_back('/tickets/' . $id, $here), e($t['subject']), 'text-dark') ?><?php if ($t['needs_reply']): ?> <span class="badge bg-soft-warning text-warning"><i class="feather-corner-up-left"></i></span><?php endif; ?></div>
+-        <div class="fs-11 text-muted"><?php foreach (array_slice($t['tags'], 0, 3) as $g): ?><span class="badge bg-soft-secondary text-secondary me-1"><?= e($g) ?></span><?php endforeach; ?><?= count($t['tags']) > 3 ? '+' . (count($t['tags']) - 3) : '' ?></div></td>
++        <div class="fs-11 text-muted"><?php foreach (array_slice($t['tags'], 0, 3) as $g): ?><span class="badge bg-soft-secondary text-secondary me-1"><?= e($g) ?></span><?php endforeach; ?><?= count($t['tags']) > 3 ? '+' . (count($t['tags']) - 3) : '' ?></div>
++        <button type="button" class="btn btn-sm btn-light py-0 fs-11" id="ticket-row-<?= $id ?>-peek" hx-get="/tickets/peek.php?ticket=<?= $id ?>" hx-target="#ticket-row-<?= $id ?>-peek-region" hx-swap="innerHTML" aria-label="Peek at <?= e($t['number']) ?>"><i class="feather-eye"></i> Peek</button>
++        <div id="ticket-row-<?= $id ?>-peek-region"></div></td>
+     <td class="fs-12"><?= e($t['requester_name']) ?><?= $t['organization_name'] ? '<br><small class="text-muted">' . e($t['organization_name']) . '</small>' : '' ?></td>
+     <td class="fs-12"><?= e($t['queue_name']) ?></td>
+     <td class="fs-12"><?= $t['assignee_name'] ? e($t['assignee_name']) . ($t['assignee_kind'] === 'agent' ? ' <span class="badge bg-soft-info text-info"><i class="feather-cpu"></i> agent</span>' : '') : '<span class="text-muted">—</span>' ?></td>
+diff --git a/html/tickets/peek.php b/html/tickets/peek.php
+new file mode 100644
+index 0000000..21b4684
+--- /dev/null
++++ b/html/tickets/peek.php
+@@ -0,0 +1,28 @@
++<?php
++declare(strict_types=1);
++/**
++ * GET /tickets/peek.php?ticket=&n= — a ticket at a glance for the inbox row (a partial, never the shell; no log, nothing marked read): the number, subject and status,
++ * and the last n messages (1–10, default 3), oldest first — notes only for someone who sees the ticket's internals. A ticket the caller may not see is "Ticket not found."
++ */
++require_once dirname(__DIR__, 2) . '/app/features/tickets/handler.php';
++require_login();
++$pdo = db();
++$facts = ticket_from_request($pdo, 'ticket', 'ticket_id');
++$id = $facts['ticket_id'];
++$t = find_ticket($pdo, $id) ?? refuse(404, 'Ticket not found.');
++$n = request_integer('n');
++$n = $n === null || $n < 1 ? 3 : min(10, $n);
++$internals = can_see_internals($id);
++$all = ticket_conversation($pdo, $id, $internals);
++$total = count($all);
++$messages = array_slice($all, -$n);
++$earlier = $total - count($messages);
++if (wants_json()) {
++    respond_screen(['ticket' => ['ticket_id' => $id, 'number' => $t['number'], 'subject' => $t['subject'], 'status' => $t['status'], 'status_label' => $t['status_label'], 'priority' => $t['priority'],
++                                 'requester_name' => $t['requester_name'], 'assignee_name' => $t['assignee_name']],
++        'messages' => array_map(static fn (array $m): array => ['message_id' => $m['message_id'], 'kind' => $m['kind'], 'author' => $m['author_member_name'] ?? $m['author_requester_name'],
++            'excerpt' => excerpt((string) $m['body_text']), 'created_at' => json_ts($m['created_at'])], $messages),
++        'total' => $total, 'earlier' => $earlier]);
++}
++header('Vary: HX-Request');
++echo view('tickets/partials/peek.php', ['t' => $t, 'messages' => $messages, 'earlier' => $earlier, 'tz' => member_timezone()]);

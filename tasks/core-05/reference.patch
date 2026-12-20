@@ -1,0 +1,155 @@
+diff --git a/app/api/directory.php b/app/api/directory.php
+index ea9fee3..bb51009 100644
+--- a/app/api/directory.php
++++ b/app/api/directory.php
+@@ -215,6 +215,111 @@ function directory_members(PDO $pdo, ?string $since = null): array
+     return array_map(static fn (array $m): array => directory_member_row($m, $byMember[(int) $m['id']] ?? []), $members);
+ }
+ 
++const DIRECTORY_PAGE_MAX = 500;
++
++/**
++ * The filters and the page a GET on members.php asked for, checked: status, kind, department_id, q, limit, after.
++ * Anything present and not understood is refused (422 invalid) — a typo must not answer the whole directory.
++ * @return array{status: ?string, kind: ?string, department_id: ?int, q: ?string, limit: ?int, after: int}
++ */
++function directory_members_query(array $get): array
++{
++    $int = static function (string $name, int $min, ?int $max) use ($get): ?int {
++        if (!array_key_exists($name, $get)) {
++            return null;
++        }
++        $v = $get[$name];
++        if (!is_string($v) || preg_match('/\A\d{1,18}\z/', $v) !== 1 || (int) $v < $min || ($max !== null && (int) $v > $max)) {
++            api_error('invalid', $name . ' is a whole number' . ($max !== null ? " from {$min} to {$max}." : " of at least {$min}."), 422);
++        }
++        return (int) $v;
++    };
++    $choice = static function (string $name, array $allowed) use ($get): ?string {
++        if (!array_key_exists($name, $get)) {
++            return null;
++        }
++        if (!is_string($get[$name]) || !in_array($get[$name], $allowed, true)) {
++            api_error('invalid', $name . ' is one of: ' . implode(', ', $allowed) . '.', 422);
++        }
++        return $get[$name];
++    };
++    $q = null;
++    if (array_key_exists('q', $get)) {
++        $q = is_string($get['q']) ? trim($get['q']) : '';
++        if ($q === '' || mb_strlen($q) > 100) {
++            api_error('invalid', 'q is 1 to 100 characters.', 422);
++        }
++    }
++    return [
++        'status' => $choice('status', ['active', 'suspended', 'offboarded']),
++        'kind' => $choice('kind', ['human', 'agent']),
++        'department_id' => $int('department_id', 1, null),
++        'q' => $q,
++        'limit' => $int('limit', 1, DIRECTORY_PAGE_MAX),
++        'after' => $int('after', 0, null) ?? 0,
++    ];
++}
++
++/**
++ * Members filtered and paged by id (keyset): those with id above `after`, in id order, at most `limit`.
++ * @return array{members: array, next_after: ?int} next_after = the last id of this page when more follow, else null
++ */
++function directory_members_page(PDO $pdo, array $query): array
++{
++    $where = ['m.id > :after'];
++    $args = ['after' => (int) $query['after']];
++    if ($query['status'] !== null) {
++        $where[] = 'm.status = :status';
++        $args['status'] = $query['status'];
++    }
++    if ($query['kind'] !== null) {
++        $where[] = 'm.member_kind = :kind';
++        $args['kind'] = $query['kind'];
++    }
++    if ($query['department_id'] !== null) {
++        $where[] = 'EXISTS (SELECT 1 FROM department_members f WHERE f.member_id = m.id AND f.department_id = :dept AND f.left_at IS NULL)';
++        $args['dept'] = $query['department_id'];
++    }
++    if ($query['q'] !== null) {
++        // LIKE's default escape character is the backslash: the person's %, _ and \ are matched as themselves.
++        $where[] = '(m.display_name ILIKE :q OR m.email::text ILIKE :q)';
++        $args['q'] = '%' . addcslashes($query['q'], '\\%_') . '%';
++    }
++    $limit = $query['limit'];
++    $st = $pdo->prepare('SELECT m.id, m.display_name, m.email, m.member_kind, m.business_role, m.is_external, m.status,
++                                m.job_title, m.phone, m.timezone, m.updated_at
++                           FROM members m WHERE ' . implode(' AND ', $where) . ' ORDER BY m.id'
++                        . ($limit !== null ? ' LIMIT ' . ($limit + 1) : ''));
++    $st->execute($args);
++    $members = $st->fetchAll();
++    $next = null;
++    if ($limit !== null && count($members) > $limit) {
++        $members = array_slice($members, 0, $limit);
++        $next = (int) $members[$limit - 1]['id'];
++    }
++    return ['members' => directory_members_with_departments($pdo, $members), 'next_after' => $next];
++}
++
++/** Member rows as the API shows them, each with their live departments. */
++function directory_members_with_departments(PDO $pdo, array $members): array
++{
++    if ($members === []) {
++        return [];
++    }
++    $ids = array_map(static fn (array $m): int => (int) $m['id'], $members);
++    $in = implode(',', array_fill(0, count($ids), '?'));
++    $dm = $pdo->prepare("SELECT dm.member_id, dm.department_id, d.name, dm.is_admin, dm.is_primary
++                           FROM department_members dm JOIN departments d ON d.id = dm.department_id
++                          WHERE dm.left_at IS NULL AND dm.member_id IN ({$in}) ORDER BY dm.is_primary DESC, d.name");
++    $dm->execute($ids);
++    $byMember = [];
++    foreach ($dm->fetchAll() as $row) {
++        $byMember[(int) $row['member_id']][] = ['id' => (int) $row['department_id'], 'name' => (string) $row['name'],
++            'is_admin' => !empty($row['is_admin']), 'is_primary' => !empty($row['is_primary'])];
++    }
++    return array_map(static fn (array $m): array => directory_member_row($m, $byMember[(int) $m['id']] ?? []), $members);
++}
++
+ function directory_departments(PDO $pdo, ?string $since = null): array
+ {
+     $where = $since !== null ? 'WHERE updated_at > :since' : '';
+diff --git a/html/api/v1/directory/members.php b/html/api/v1/directory/members.php
+index 4e2c09d..ca6ab8b 100644
+--- a/html/api/v1/directory/members.php
++++ b/html/api/v1/directory/members.php
+@@ -3,7 +3,10 @@ declare(strict_types=1);
+ 
+ /**
+  * /api/v1/directory/members.php — the directory API (A4; app/api/directory.php).
+- *   GET                 every member with their live departments (the mirror's full refresh)
++ *   GET                 every member with their live departments (the mirror's full refresh);
++ *                       ?status= ?kind= ?department_id= ?q= filter, ?limit= (1–500) and ?after=<member id> page by id
++ *                       (the answer then carries next_after: the id to pass as after, or null on the last page)
++ *   GET ?id=<member>    one member ({member: …}) or 404
+  *   POST                invite a human: an invitation goes out; the member exists once they register
+  *   PATCH ?id=<member>  name, job title, phone, timezone, external flag, status (active|suspended),
+  *                       role user <-> dept_admin — never a super-admin, never an agent
+@@ -19,7 +22,21 @@ $pdo = db();
+ 
+ switch (directory_method()) {
+     case 'GET':
+-        api_json(['schema' => DIRECTORY_SCHEMA, 'members' => directory_members($pdo)]);
++        if (array_key_exists('id', $_GET)) {
++            $id = is_string($_GET['id']) && preg_match('/\A[1-9]\d{0,17}\z/', $_GET['id']) === 1 ? (int) $_GET['id'] : 0;
++            if ($id <= 0) {
++                api_error('invalid', 'id is a member id.', 422);
++            }
++            $one = directory_find_member($pdo, $id);
++            if ($one === null) {
++                api_error('not_found', 'Member not found.', 404);
++            }
++            api_json(['schema' => DIRECTORY_SCHEMA, 'member' => directory_members_one($pdo, $one)]);
++        }
++        $query = directory_members_query($_GET);
++        $page = directory_members_page($pdo, $query);
++        api_json(['schema' => DIRECTORY_SCHEMA, 'members' => $page['members']]
++            + ($query['limit'] !== null ? ['next_after' => $page['next_after']] : []));
+ 
+     case 'POST':
+         $acting = directory_acting_member($pdo);

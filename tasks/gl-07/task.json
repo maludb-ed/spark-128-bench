@@ -1,0 +1,1 @@
+{"id": "gl-07", "repo": "maludb-os-gl", "kind": "feature", "languages": ["sql", "php"], "files_expected": 4, "summary": "Unapplied customer credits: a security-barrier SQL view over receipts and credit notes, a PHP query with per-currency totals, a table presenter and a new report slug", "has_base_patch": false}

@@ -1,0 +1,1 @@
+{"id":"core-01","repo":"maludb-os-core","kind":"bugfix","languages":["php","sql"],"files_expected":1,"summary":"Ledger statement: late calls dated on the last day of a closed month are dropped from the open month's roll-up","has_base_patch":true}

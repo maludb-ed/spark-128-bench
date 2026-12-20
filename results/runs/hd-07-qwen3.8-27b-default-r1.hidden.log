@@ -1,0 +1,50 @@
+ok   app/features/kb/markdown.php has no syntax error
+ok   md_render() and md_inline() exist
+ok   unchanged: heading and paragraph
+ok   unchanged: h2 h3 and four hashes
+ok   unchanged: unordered list
+ok   unchanged: ordered list
+ok   unchanged: fenced code keeps pipes, tildes and brackets literally
+ok   unchanged: blockquote
+ok   unchanged: horizontal rules
+ok   unchanged: links and images
+ok   unchanged: raw html is escaped
+ok   unchanged: paragraph line breaks
+ok   unchanged: a single pipe in prose is prose
+ok   unchanged: a single tilde pair is prose
+ok   unchanged: crlf input
+ok   unchanged: empty input
+ok   unchanged: brackets in a normal list item
+FAIL new: strike: ~~gone~~ — got "<p>this is ~~gone~~ now</p>"
+FAIL new: strike: two on a line, with bold inside — got "<p>~~a~~ and ~~<strong>b</strong> c~~</p>"
+ok   new: strike: spaces inside the marks are not strikethrough
+ok   new: strike: single tildes are not
+FAIL new: strike: content is escaped — got "<p>~~&lt;i&gt;x&lt;/i&gt; &amp; y~~</p>"
+FAIL new: strike: inside a heading and a list item — got "<h3>Old ~~name~~</h3><ul><li>keep</li><li>~~drop~~</li></ul>"
+FAIL new: task list: unchecked and checked — got "<ul><li>[ ] todo</li><li>[x] done</li><li>[X] also done</li></ul>"
+FAIL new: task list: mixed with plain items, inline marks in the text — got "<ul><li>[ ] buy <strong>milk</strong></li><li>plain item</li><li>[x] ~~cancelled~~ <code>code</code></li></ul>"
+FAIL new: task list: in an ordered list — got "<ol><li>[ ] first</li><li>[x] second</li></ol>"
+ok   new: task list: needs text after the box
+ok   new: task list: the box must be exactly [ ] or [x]
+FAIL new: task list: text is escaped — got "<ul><li>[ ] &lt;b&gt;x&lt;/b&gt; &amp; y</li></ul>"
+FAIL new: table: simple — got "<p>| Name | Qty |<br>\n|------|-----|<br>\n| Pen | 2 |<br>\n| Ink | 10 |</p>"
+FAIL new: table: alignment left default, :-- left, :-: center, --: right — got "<p>| a | b | c | d |<br>\n|---|:--|:-:|--:|<br>\n| 1 | 2 | 3 | 4 |</p>"
+FAIL new: table: without outer pipes — got "<p>Name | Qty<br>\n--- | ---<br>\nPen | 2</p>"
+FAIL new: table: inline marks and escaping in cells — got "<p>| What | Note |<br>\n|---|---|<br>\n| <strong>bold</strong> | <code>code</code> and ~~old~~ |<br>\n| &lt;b&gt;raw&lt;/b&gt; | <a href=\"https://example.com\" rel=\"noopener\">link</a> &amp; more |</p>"
+FAIL new: table: an escaped pipe stays in the cell — got "<p>| Cmd | Means |<br>\n|---|---|<br>\n| a \\| b | or |</p>"
+FAIL new: table: a short row is padded, a long row is cut — got "<p>| a | b | c |<br>\n|---|---|---|<br>\n| 1 |<br>\n| 1 | 2 | 3 | 4 | 5 |</p>"
+FAIL new: table: header only (no body rows) — got "<p>| a | b |<br>\n|---|---|</p>"
+FAIL new: table: ends at a blank line; a paragraph follows — got "<p>| a | b |<br>\n|---|---|<br>\n| 1 | 2 |</p><p>After the table.</p>"
+FAIL new: table: ends at a line without a pipe — got "<p>| a | b |<br>\n|---|---|<br>\n| 1 | 2 |<br>\nplain line</p>"
+FAIL new: table: directly after paragraph text — got "<p>Intro line<br>\n| a | b |<br>\n|---|---|<br>\n| 1 | 2 |</p>"
+ok   new: table: no delimiter row means no table
+ok   new: table: a delimiter with the wrong number of cells means no table
+ok   new: table: a delimiter cell must be dashes with optional colons
+FAIL new: table: empty cells — got "<p>| a | b |<br>\n|---|---|<br>\n|  | 2 |<br>\n| 1 |  |</p>"
+FAIL new: table: one-dash delimiters and extra spaces — got "<p>|  a  |  b  |<br>\n| - | :-: |<br>\n|  1  |  2  |</p>"
+FAIL new: table: two tables separated by a blank line — got "<p>| a |<br>\n|---|<br>\n| 1 |</p><p>| b |<br>\n|---|<br>\n| 2 |</p>"
+FAIL new: table: inside a blockquote — got "<blockquote><p>| a | b |<br>\n|---|---|<br>\n| 1 | 2 |</p></blockquote>"
+FAIL new: everything together — got "<h2>Plan</h2><ul><li>[x] ~~draft~~</li><li>[ ] review</li></ul><p>| Step | Done |<br>\n|:--|--:|<br>\n| one | yes |</p><pre><code>| not | a table |\n|---|---|</code></pre>"
+FAIL a long document (300 tables and task lists) renders in under 2 s
+ok   article_summary() still works
+25 passed, 24 failed

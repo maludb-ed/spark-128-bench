@@ -1,0 +1,13 @@
+diff --git a/app/features/reports/queries.php b/app/features/reports/queries.php
+index 74f2e7c..68e62b3 100644
+--- a/app/features/reports/queries.php
++++ b/app/features/reports/queries.php
+@@ -49,7 +49,7 @@ function report_period(string $from, string $to, string $tz): array
+     if ($days > REPORT_MAX_DAYS) {
+         throw new DomainException('A period is at most ' . REPORT_MAX_DAYS . ' days.');
+     }
+-    return ['from' => $fromD->format('Y-m-d'), 'to' => $toD->format('Y-m-d'), 'start' => $fromD->setTimezone(new DateTimeZone('UTC'))->format('c'), 'end' => $toD->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('c'), 'days' => $days, 'tz' => $tz];
++    return ['from' => $fromD->format('Y-m-d'), 'to' => $toD->format('Y-m-d'), 'start' => $fromD->setTimezone(new DateTimeZone('UTC'))->format('c'), 'end' => $toD->setTimezone(new DateTimeZone('UTC'))->format('c'), 'days' => $days, 'tz' => $tz];
+ }
+ 
+ /** The grouping as SQL over the ticket alias t: [key expression, label expression, needs :tz]. */

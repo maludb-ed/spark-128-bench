@@ -1,0 +1,13 @@
+diff --git a/db/015_statements.sql b/db/015_statements.sql
+index ffd86ec..b137567 100644
+--- a/db/015_statements.sql
++++ b/db/015_statements.sql
+@@ -154,7 +154,7 @@ CREATE OR REPLACE FUNCTION gl_account_activity(p_account_id bigint, p_from date,
+     WITH acct AS (SELECT account_type FROM accounts WHERE id = p_account_id),
+          opening AS (SELECT COALESCE(gl_account_balance(p_account_id, p_from - 1, p_department_id, p_site_id), 0) AS bal)
+     SELECT b.entry_id, b.entry_number, b.entry_date, b.source, b.memo, b.description, b.debit, b.credit,
+-           (SELECT bal FROM opening) + sum(CASE WHEN (SELECT account_type FROM acct) IN ('asset', 'expense') THEN b.debit - b.credit ELSE b.credit - b.debit END)
++           (SELECT bal FROM opening) + sum(CASE WHEN (SELECT account_type FROM acct) = 'asset' THEN b.debit - b.credit ELSE b.credit - b.debit END)
+                OVER (ORDER BY b.entry_date, b.entry_id, b.line_no ROWS UNBOUNDED PRECEDING),
+            b.department_id, b.site_id, b.customer_id, b.vendor_id
+       FROM gl_book_lines b

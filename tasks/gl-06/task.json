@@ -1,0 +1,1 @@
+{"id": "gl-06", "repo": "maludb-os-gl", "kind": "feature", "languages": ["sql", "php", "html"], "files_expected": 5, "summary": "Per-period account movement (opening/debits/credits/closing) as a SQL function, a PHP query, and an HTMX fragment endpoint + partial loaded into the period page", "has_base_patch": false}

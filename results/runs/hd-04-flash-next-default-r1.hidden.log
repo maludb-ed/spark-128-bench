@@ -1,0 +1,40 @@
+== the SQL function
+ok   hd_merge_tags(source, target) exists, is callable by the application role, and answers how many tickets GAINED the target (2 of the 3 that had the source)
+ok   a ticket that had only the source now has the target
+ok   a ticket that had both has the target once
+ok   a ticket's other tags are untouched
+ok   the source tag is deleted, with no ticket_tags row left behind
+ok   the target's usage_count is its real number of tickets (4)
+ok   an unrelated tag's usage_count is unchanged
+ok   the target keeps its own slug and label
+ok   merging a tag into itself is refused with SQLSTATE P0001 and changes nothing
+ok   an unknown source is refused with SQLSTATE P0001
+ok   an unknown target is refused with SQLSTATE P0001 and the source survives with its tickets
+ok   a source no ticket carries merges as 0 and is deleted
+ok   merging into a target no ticket carries yet moves every ticket (usage_count = moved)
+ok   the views follow: mcp_tickets.tags shows the target slug
+== the handler
+ok   GET is refused (405)
+ok   nobody signed in: 401 (JSON)
+ok   no CSRF token: 403
+ok   support staff (no settings.manage): 403
+ok   a lead (tickets.manage but not settings.manage): 403
+ok   `tag` left out: 422
+ok   `into` left out: 422
+ok   an unknown source: 404
+ok   an unknown target: 404
+ok   into itself: 422
+ok   every refusal above left the tags, the tickets and the log alone
+ok   the admin merges: 200 {ok: true}
+ok   the answer carries record_id = the TARGET tag and tickets_moved = 1
+ok   `did` is a sentence naming both labels
+ok   `location` goes back to the vocabulary screen
+ok   the tickets carry the target; the source is gone; the usage count is real (3)
+ok   one activity row `tag.merge` on the target tag, by the admin, source web
+ok   the row records before.slug (the source), after.merged_into (the target's slug) and after.tickets_moved
+ok   merging the same source again: 404 (it no longer exists)
+ok   a browser form POST is redirected (302) to the tags tab with the notice key tag_merged
+ok   an HTMX POST answers 200 with HX-Location (no redirect body)
+ok   the vocabulary screen shows the notice "The tags were merged."
+ok   the tags tab still lists the target with its usage
+37 passed, 0 failed

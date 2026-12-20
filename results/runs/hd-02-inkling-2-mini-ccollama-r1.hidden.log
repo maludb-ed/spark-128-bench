@@ -1,0 +1,18 @@
+ok   fixture: two canned responses saved
+ok   plain ASCII draft: inserted at the caret on its own line (unchanged behaviour)
+ok   a draft with umlauts before the caret: the text lands at the caret, counted in characters
+ok   the caret right after a line break adds no second line break
+ok   a caret in the middle of accented words splits between characters, never inside one
+ok   emoji and CJK before the caret
+ok   the answer is valid UTF-8 for every caret position of a mixed draft
+ok   caret 0: the text comes first, no leading line break
+ok   a caret past the end is the end
+ok   no caret sent: appended at the end
+ok   an empty caret: appended at the end
+ok   a canned text with non-ASCII of its own into a non-ASCII draft
+ok   an empty draft is just the text
+ok   the side-effect chips still arrive out-of-band beside the textarea
+ok   the JSON answer of send=no is unchanged (the text and the chips)
+ok   inserting writes no message
+ok   send=yes still posts the reply and applies the side-effect
+17 passed, 0 failed

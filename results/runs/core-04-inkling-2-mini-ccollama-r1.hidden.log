@@ -1,0 +1,49 @@
+PASS without a key the same text twice is two queued notifications (202, 202)
+PASS two rows
+PASS the first request with a key is queued as before (202 )
+PASS and is not marked replayed
+PASS one row, one application.notify in the activity log
+FAIL the key is stored with the notification
+FAIL the same request again answers 200 (202 )
+FAIL with the same notification id
+FAIL and replayed: true
+PASS the notification carries its status and created_at
+FAIL nothing more was queued
+FAIL nothing more was logged
+FAIL a repeat whose text differs only in whitespace is the same request (202)
+FAIL the reference is not part of the comparison (202)
+PASS a key in the Idempotency-Key header: queued (202 )
+FAIL the header again: the same notification, replayed (202 )
+FAIL the same key in the body finds what the header made (202 )
+PASS body and header both present: the body's key is the one used (202 )
+FAIL the key with a different text: 409 idempotency_conflict (202 )
+FAIL the key with a different member: 409 idempotency_conflict (202 )
+FAIL a conflict queues nothing
+PASS another application using the same key queues its own text (202 )
+FAIL and its repeat answers its own notification
+FAIL an empty key: 422 invalid (202 )
+FAIL a key with a space: 422 invalid (202 )
+FAIL a key of 65 characters: 422 invalid (202 )
+FAIL a key with a semicolon: 422 invalid (202 )
+FAIL a key with a line break: 422 invalid (202 )
+FAIL a key that is a number, not a string: 422 invalid (202 )
+FAIL a bad key queues nothing
+PASS 64 characters with _ . : - are accepted (202 )
+PASS a member who does not hold the application is still refused, key or not (422 not_held)
+PASS once she holds it, the same key queues the text (202 )
+PASS a text that is too long is 422 invalid with a key as without (422 invalid)
+FAIL after delivery the repeat answers the notification as it is now: sent (202 queued)
+PASS a NEW key for a member who opted out: 422 opted_out (422 opted_out)
+FAIL the OLD key still answers its notification after the opt-out (422 opted_out)
+PASS a new key with no notification number: 503 no_sender (503 no_sender)
+FAIL an old key still answers with no notification number (503 no_sender)
+FAIL ten repeats add no rows
+FAIL the thirtieth text of the day is queued (422 rate_limited)
+PASS the thirty-first is rate_limited (422 rate_limited)
+FAIL a repeat of the thirtieth is still answered at the limit (422 rate_limited)
+FAIL inserting a second row with an application's key is a unique violation in the database
+PASS the same key under two applications, and rows without a key, are allowed
+PASS GET ?id= still answers the notification's state (200)
+PASS another application cannot read it (404)
+PASS no token: 401 (401)
+20 passed, 28 failed

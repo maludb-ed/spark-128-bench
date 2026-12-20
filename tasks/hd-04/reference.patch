@@ -1,0 +1,101 @@
+diff --git a/app/features/vocabulary/queries.php b/app/features/vocabulary/queries.php
+index 024d10c..712f072 100644
+--- a/app/features/vocabulary/queries.php
++++ b/app/features/vocabulary/queries.php
+@@ -246,6 +246,14 @@ function delete_tag(PDO $pdo, int $id): int
+     return $n;
+ }
+ 
++/** Merge one tag into another (db/017 hd_merge_tags): the source's tickets carry the target, the source is deleted. Answers how many tickets gained the target. */
++function merge_tags(PDO $pdo, int $sourceId, int $targetId): int
++{
++    $st = $pdo->prepare('SELECT hd_merge_tags(:s, :t)');
++    $st->execute(['s' => $sourceId, 't' => $targetId]);
++    return (int) $st->fetchColumn();
++}
++
+ /** The tag a slug or a label names, made when missing ("Hard Ware" → hard-ware). Slice 3 calls it. */
+ function tag_by_slug_or_create(PDO $pdo, string $slugOrLabel): int
+ {
+diff --git a/db/017_tag_merge.sql b/db/017_tag_merge.sql
+new file mode 100644
+index 0000000..d923fd6
+--- /dev/null
++++ b/db/017_tag_merge.sql
+@@ -0,0 +1,33 @@
++-- 017: MERGING TAGS — two tags that mean the same thing ("printer" and "printers") become one. Additive: one function.
++--   hd_merge_tags(source, target): every ticket carrying the source tag carries the target instead (once), the source tag is
++--   deleted, the target's usage_count is set to its real number of tickets. Answers how many tickets gained the target tag.
++--   A refusal is a RAISE with ERRCODE P0001, which the handlers' hd_guard() turns into a 422 in the function's own words.
++BEGIN;
++
++CREATE OR REPLACE FUNCTION hd_merge_tags(p_source_id bigint, p_target_id bigint) RETURNS integer
++    LANGUAGE plpgsql AS $$
++DECLARE v_moved integer;
++BEGIN
++    IF p_source_id IS NULL OR p_target_id IS NULL THEN
++        RAISE EXCEPTION 'Tag not found.' USING ERRCODE = 'P0001';
++    END IF;
++    IF p_source_id = p_target_id THEN
++        RAISE EXCEPTION 'A tag cannot be merged into itself.' USING ERRCODE = 'P0001';
++    END IF;
++    PERFORM 1 FROM tags WHERE id IN (p_source_id, p_target_id) ORDER BY id FOR UPDATE;
++    IF (SELECT count(*) FROM tags WHERE id IN (p_source_id, p_target_id)) <> 2 THEN
++        RAISE EXCEPTION 'Tag not found.' USING ERRCODE = 'P0001';
++    END IF;
++    INSERT INTO ticket_tags (ticket_id, tag_id)
++    SELECT tt.ticket_id, p_target_id FROM ticket_tags tt WHERE tt.tag_id = p_source_id
++    ON CONFLICT DO NOTHING;
++    GET DIAGNOSTICS v_moved = ROW_COUNT;
++    DELETE FROM ticket_tags WHERE tag_id = p_source_id;
++    DELETE FROM tags WHERE id = p_source_id;
++    UPDATE tags SET usage_count = (SELECT count(*) FROM ticket_tags WHERE tag_id = p_target_id) WHERE id = p_target_id;
++    RETURN v_moved;
++END$$;
++
++GRANT EXECUTE ON FUNCTION hd_merge_tags(bigint, bigint) TO helpdesk_rw;
++
++COMMIT;
+diff --git a/html/settings/vocabulary/index.php b/html/settings/vocabulary/index.php
+index faacf96..d4abeb6 100644
+--- a/html/settings/vocabulary/index.php
++++ b/html/settings/vocabulary/index.php
+@@ -20,6 +20,6 @@ log_screen_view($pdo, 'vocabulary');
+ if (wants_json()) {
+     respond_screen(['tab' => $tab, 'types' => array_map('present_type', $data['types']), 'categories' => array_map('present_category', $data['tree']), 'tags' => array_map('present_tag', $data['tags']), 'may' => $may]);
+ }
+-$notices = ['type_saved' => ['success', 'Saved the type.'], 'type_archived' => ['success', 'Archived the type.'], 'category_saved' => ['success', 'Saved the category.'], 'category_archived' => ['success', 'Archived the category.'],
++$notices = ['tag_merged' => ['success', 'The tags were merged.'], 'type_saved' => ['success', 'Saved the type.'], 'type_archived' => ['success', 'Archived the type.'], 'category_saved' => ['success', 'Saved the category.'], 'category_archived' => ['success', 'Archived the category.'],
+             'tag_saved' => ['success', 'Saved the tag.'], 'tag_deleted' => ['success', 'Deleted the tag.']];
+ render_screen('Types, categories, tags', view('vocabulary/index.php', $data + ['notice' => hd_notice($_GET['notice'] ?? null, $notices)]), ['activeNav' => 'vocabulary', 'screen' => 'vocabulary', 'entity' => $tab === 'types' ? 'ticket_type' : ($tab === 'categories' ? 'category' : 'tag')]);
+diff --git a/html/settings/vocabulary/tag-merge.php b/html/settings/vocabulary/tag-merge.php
+new file mode 100644
+index 0000000..db5eb1e
+--- /dev/null
++++ b/html/settings/vocabulary/tag-merge.php
+@@ -0,0 +1,25 @@
++<?php
++declare(strict_types=1);
++/** Action `tag_merge` (log `tag.merge`: before the source's label and slug, after.merged_into, after.tickets_moved; confirm): settings.manage. `tag` is merged into `into`; the source is deleted. */
++require_once dirname(__DIR__, 3) . '/app/bootstrap.php';
++require_once dirname(__DIR__, 3) . '/app/features/vocabulary/queries.php';
++hd_handler_begin();
++require_right('settings.manage');
++$pdo = db();
++$sourceId = request_integer('tag') ?? refuse(422, 'Say which tag.');
++$targetId = request_integer('into') ?? refuse(422, 'Say which tag to merge into.');
++$source = find_tag($pdo, $sourceId) ?? refuse(404, 'Tag not found.');
++$target = find_tag($pdo, $targetId) ?? refuse(404, 'Tag not found.');
++if ($sourceId === $targetId) {
++    refuse(422, 'A tag cannot be merged into itself.');
++}
++$n = hd_guard($pdo, static function () use ($pdo, $source, $target): int {
++    $pdo->beginTransaction();
++    $n = merge_tags($pdo, $source['tag_id'], $target['tag_id']);
++    log_activity($pdo, 'tag.merge', 'tag', $target['tag_id'], ['before' => ['label' => $source['label'], 'slug' => $source['slug']],
++        'after' => ['merged_into' => $target['slug'], 'tickets_moved' => $n]]);
++    $pdo->commit();
++    return $n;
++});
++hd_done('Merged the tag ' . $source['label'] . ' into ' . $target['label'] . ' on ' . $n . ' ticket' . ($n === 1 ? '' : 's'), $target['tag_id'],
++    hd_land(return_path('/settings/vocabulary/?tab=tags'), 'tag_merged', 'tag-chip-' . $target['tag_id']), 'tagChanged', ['tag_id' => $target['tag_id'], 'tickets_moved' => $n]);

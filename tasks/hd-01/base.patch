@@ -1,0 +1,13 @@
+diff --git a/db/007_business_hours_sla.sql b/db/007_business_hours_sla.sql
+index 70c3f8e..a30f2a9 100644
+--- a/db/007_business_hours_sla.sql
++++ b/db/007_business_hours_sla.sql
+@@ -72,7 +72,7 @@ BEGIN
+                     v_cursor := v_open;
+                 END IF;
+                 IF EXTRACT(EPOCH FROM (v_close - v_cursor)) / 60 >= v_left THEN
+-                    RETURN (v_cursor + make_interval(secs => v_left * 60)) AT TIME ZONE v_tz;
++                    RETURN v_cursor + make_interval(secs => v_left * 60);
+                 END IF;
+                 v_left := v_left - EXTRACT(EPOCH FROM (v_close - v_cursor)) / 60;
+                 v_cursor := v_close;
