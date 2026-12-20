@@ -112,3 +112,7 @@ To add your machine's results beside ours: `python3 results_store.py merge <thei
 ## Credits
 
 `engines/nano-mxfp4/` is an unchanged copy of the DGX Spark recipe from `github.com/dedene/NemoChonk-Nano-95B-A7B-DGX-Spark` under its own licence (see `SOURCE.txt` there). The applications under test are from `github.com/maludb`.
+
+## Licence
+
+MIT, see `LICENSE`. `engines/nano-mxfp4/` keeps its own licence file. Model weights and server images are not part of this repository and carry their own licences.
