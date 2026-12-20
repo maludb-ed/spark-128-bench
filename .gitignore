@@ -18,3 +18,4 @@ cloud-cred/
 pi-agent/auth.json
 api-key
 __pycache__/
+docs/claude-log/
