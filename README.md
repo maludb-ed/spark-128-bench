@@ -19,6 +19,8 @@ All rows: Claude Code as the harness (2.1.331 where a run record exists), a vLLM
 
 | Model | Thinking level sent | Run | Passed | Hit time limit (still passed) | Hours | Turns | Output tokens |
 |---|---|---|---|---|---|---|---|
+| Muse Glimmer 1.5 NVFP4 | `xhigh` | 1 | 24/24 | 0 | 1.85 | 697 | 266,356 |
+| Muse Glimmer 1.5 NVFP4 | `xhigh` | 2 | 24/24 | 0 | 1.92 | 701 | 269,922 |
 | Qwen3.8 Flash-Next FP4 | `xhigh` | 1 | 24/24 | 0 | 4.11 | 996 | 576,148 |
 | Qwen3.8 Flash-Next FP4 | `xhigh` | 2 | 24/24 | 0 | 3.84 | 970 | 564,583 |
 | Inkling 2 Mini NVFP4 | `xhigh` | 1 | 24/24 | 0 | 4.98 | 1,100 | 850,468 |
@@ -32,14 +34,13 @@ All rows: Claude Code as the harness (2.1.331 where a run record exists), a vLLM
 | Qwen4-35B-A3B FP8 | `xhigh` | 1 | 23/24 | 1 (0) | 8.63 | 1,322 | 1,150,021 |
 | Qwen4-35B-A3B FP8 | `xhigh` | 2 | 23/24 | 0 | 8.67 | 1,403 | 1,259,268 |
 
-Muse Glimmer 1.5 runs are in progress and will be added.
-
 Read these limits before quoting the table:
 
 - **One to three runs per row.** Run-to-run spread on identical settings is about 10% in time. One failed task in 48 does not separate two models.
 - **Thinking levels are not equivalent across models.** Claude Code passes its effort setting to the server as the thinking level. Mistral 5 Nano does not accept `xhigh`, so it was mapped to `high`, that model's default. Qwen4 at `xhigh` is at its highest level.
 - **Flash-Next and Inkling runs 1 and 2 predate bench 0.2.0**, when a task's starting state still had a two-commit history. Inkling run 3 repeats the set on 0.2.0 and lands in the same range.
 - **Several server builds are previews or community builds** (see each `serve-*.sh` header). The Mistral 5 Nano build is not supported by its maker on this hardware.
+- **Every model now passes nearly every task,** so this task set separates models on time, not on correctness.
 - **One harness, one machine, one stream.** Other harnesses (Pi, OpenCode) were used in earlier rows that are in `results/store.jsonl` but not in this table.
 
 The per-run records in `results/runs/` hold the conditions for every run: hardware, server version, image, model build, repository commit and task-set hash.

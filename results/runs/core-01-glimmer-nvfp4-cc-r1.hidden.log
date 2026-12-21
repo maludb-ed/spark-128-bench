@@ -1,0 +1,24 @@
+PASS January rolls up its own three calls, none late (got {"lines":1,"calls":3,"late_calls":0})
+PASS January statement: 3 calls, amount 0.3335 (got [3,0,"0.3335",300])
+PASS closing January reports its three calls
+PASS January is closed
+PASS a closed month refuses a roll-up
+PASS February counts its three calls and all five late ones: 8 (got 8)
+PASS five late calls are reported, the last day of January included (got 5)
+PASS February's amount is 4.9375 (got 4.9375)
+PASS February's input tokens include the late calls' (got 1700)
+PASS a late call on the last day from another provider gets its own line (got [1,1,"2.0000",100])
+PASS that line carries the late-call note
+PASS deepseek's February line: 7 calls, 4 late (got 7, 4)
+PASS the closed January statement did not change
+PASS rolling February up again gives the same statement
+PASS the ledger feed answers the February document (200)
+PASS the document totals: 8 calls, 5 late, 4.9375 (got {"currency":"USD","calls":8,"late_calls":5,"input_tokens":1700,"output_tokens":80,"cache_read_tokens":0,"cache_write_tokens":0,"amount":"4.9375"})
+PASS the closed January document still says 3 calls
+PASS the feed without a token is refused
+PASS calls already in the closed statement are not late calls of the next month (got {"lines":1,"calls":1,"late_calls":0})
+PASS late calls of 28 and 29 February 2024 both land in March (got {"lines":1,"calls":2,"late_calls":2})
+PASS their amounts too
+PASS July: 3 calls, 2 late, a line per currency (got {"lines":2,"calls":3,"late_calls":2})
+PASS the EUR late call of 30 June is on its own line
+23 passed, 0 failed
