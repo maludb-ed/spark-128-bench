@@ -1,0 +1,2 @@
+task=hd-08 repo=maludb-os-helpdesk model=cascade3 thinking=cc exit=124 seconds=2403
+hidden_exit=1 hidden_summary=54 passed, 13 failed

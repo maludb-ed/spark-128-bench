@@ -1,0 +1,71 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== the table and its guard
+ok   a budget line is inserted by the application's role for a period and an expense account
+ok   a second line for the same period and account is refused (one per pair)
+ok   a negative amount is refused; zero is accepted
+ok   an asset account is refused in words ("income or expense")
+ok   a liability and an equity account are refused too
+ok   moving a line onto a balance-sheet account by UPDATE is refused as well
+ok   an income account takes a budget
+== gl_budget_vs_actual(p_from, p_to)
+ok   February: income first, then expenses by code; variance = actual − budget; an unbudgeted account with an actual is listed
+ok   the fiscal year: budgets add up over its periods; a zero budget with no actual is still listed (6400)
+ok   a range that cuts into January: only periods lying wholly inside count as budget (February), the actual is the range's own
+ok   a period with neither budget nor postings answers no rows
+ok   the rows carry the account (id, name, type)
+ok   the actual is the profit and loss of the range (same figures as gl_profit_and_loss)
+ok   nobody (no acting member) gets no rows
+ok   the records server's role may execute it and read mcp_budgets
+== mcp_budgets
+ok   a line with its period and account named
+ok   seven lines for the viewer, none for nobody; a security-barrier view
+== GET /budgets/ as JSON
+FAIL February: the four rows (got: [500,[]], wanted: [200,[["4100","1200.00","1500.00","300.00"],["6100","2000.00","2100.00","100.00"],["6200","300.00","0.00","-300.00"],["6300","0.00","250.00","250.00"]]])
+FAIL …each row with an integer account_id, a name and a type (got: [null,null,null], wanted: [14,"Service revenue","income"])
+FAIL totals.income 1200.00 / 1500.00 / 300.00 (got: [null,null,null], wanted: ["1200.00","1500.00","300.00"])
+FAIL totals.expense 2300.00 / 2350.00 / 50.00 (got: [null,null,null], wanted: ["2300.00","2350.00","50.00"])
+FAIL totals.net (income − expense) -1100.00 / -850.00 / 250.00 (got: [null,null,null], wanted: ["-1100.00","-850.00","250.00"])
+FAIL budgets: the period's three lines by account code, ids as integers (got: [], wanted: [["2026-02","4100","1200.00",true,true,true],["2026-02","6100","2000.00",true,true,true],["2026-02","6200","300.00",true,true,true]])
+FAIL period names the range; currency; the viewer may not write (got: [null,null,null,null], wanted: ["2026-02-01","2026-02-28","USD",false])
+FAIL a fiscal year by name (period=FY2026): five rows, net -4100.00 / -3950.00 / 150.00, all seven lines; the controller may write (got: [500,0,[null,null,null],0,null], wanted: [200,5,["-4100.00","-3950.00","150.00"],7,true])
+FAIL a period with nothing: no rows, zero totals (got: [500,null,[null,null,null]], wanted: [200,[],["0.00","0.00","0.00"]])
+ok   an unknown period is a 422; without a session a JSON caller gets 401
+== POST /budgets/save.php (budget_save)
+ok   the controller sets a budget: 200, ok, the line's id, and the row is there
+ok   it is logged as budget.save with the period, the amount and the currency
+ok   saving the same period and account again replaces the amount on the same line
+ok   the period may be named instead of numbered (period=2026-05); an amount of 0 is a budget
+FAIL the screen shows what was saved (April: 6100 budget 2200.00, no actual, variance -2200.00) (got: [500,[]], wanted: [200,[["6100","2200.00","0.00","-2200.00"]]])
+ok   "abc" is refused with a field error on amount
+ok   a negative amount is refused with a field error on amount
+ok   a missing amount is refused with a field error on amount
+ok   an unknown period is refused with a field error on period
+ok   a missing account is refused with a field error on account
+ok   a bank account is refused (422) in the database's words
+ok   the bookkeeper (no periods.manage) is refused with 403; the viewer too
+ok   a GET is not an action (405) and a POST without the CSRF token is refused
+ok   none of the refusals wrote a line
+== the page
+FAIL the controller's page: #budgets-table with a row per account (#budget-row-{account_id}) showing budget, actual and variance through the money formatter (got: [200,false,0,false,false,false,false,false], wanted: [200,true,4,true,true,true,true,true])
+FAIL …a negative variance in parentheses on 6200: (300.00) (got: false, wanted: true)
+FAIL …the net row #budgets-net shows (1,100.00), (850.00) and 250.00 (got: [false,false,false], wanted: [true,true,true])
+FAIL …and the form #budget-form posts to /budgets/save.php with the CSRF token and the fields period, account, amount, note (got: [false,false,false,false,false,false,false], wanted: [true,true,true,true,true,true,true])
+FAIL the viewer sees the table but no form (got: [200,false,false], wanted: [200,true,false])
+FAIL a period with nothing shows #budgets-empty and no table (got: [200,false,false], wanted: [200,true,false])
+FAIL it is a screen of the shell: stamped data-screen="budgets" on #page-content, and the menu links to /budgets/ (got: [false,true], wanted: [true,true])
+FAIL opening the screen is logged (screen.view of budgets) (got: false, wanted: true)
+== the year-end close leaves the actuals alone
+ok   after FY2026 is closed (its closing entry moves income and expense to retained earnings) budget vs actual for the year is unchanged
+DONE checks.php
+== the manifest and the registry
+ok   php bin/build_action_registry.php --check passes (the registry matches the manifest)
+ok   php bin/sync_approvals.php --check passes
+ok   mcp/action_registry.json holds the screen `budgets` at /budgets/, built
+ok   …and the action `budget_save` at /budgets/save.php, built, logging budget.save, for periods.manage
+ok   …whose required params are period, account and amount, with an optional note
+ok   the actions that were there are still there (period_close, customer_save, invoice_issue)
+ok   the manifest names both in a table row
+DONE registry.php
+42 passed, 18 failed

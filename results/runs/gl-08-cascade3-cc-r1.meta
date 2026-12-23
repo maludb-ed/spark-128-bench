@@ -1,0 +1,2 @@
+task=gl-08 repo=maludb-os-gl model=cascade3 thinking=cc exit=124 seconds=2402
+hidden_exit=1 hidden_summary=6 passed, 56 failed

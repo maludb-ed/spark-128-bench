@@ -1,0 +1,62 @@
+{
+ "label": "gl-07-cascade3-cc-r2",
+ "task": "gl-07",
+ "repo": "maludb-os-gl",
+ "model": "cascade3",
+ "thinking": "cc",
+ "harness": "claude",
+ "harness_version": "2.1.331 (Claude Code)",
+ "run": 2,
+ "started": "2026-12-23T04:00:31-0600",
+ "time_limit_seconds": 2400,
+ "pattern": "A",
+ "concurrency": 1,
+ "starting_state": "snapshot",
+ "hardware": {
+  "id": "nvidia-dgx-spark",
+  "product": "NVIDIA_DGX_Spark",
+  "arch": "aarch64",
+  "cpu": [
+   "Cortex-A725",
+   "Cortex-X925"
+  ],
+  "cores": 20,
+  "memory_gib": 122,
+  "gpu": [
+   "NVIDIA GB10, 580.178.04, [N/A]"
+  ],
+  "kernel": "7.0.0-1025-nvidia"
+ },
+ "server": {
+  "endpoint": "http://127.0.0.1:8007",
+  "kind": "vllm",
+  "version": "0.36.0rc1.dev265+g07131eeac",
+  "max_model_len": 262144,
+  "root": "/model"
+ },
+ "model_build": "nvidia/Nemotron-Labs-Cascade-3-30B-A3B@23c98627 BF16 with vLLM online FP8, no draft model, thinking on (no levels; Claude Code xhigh ignored)",
+ "containers": [
+  {
+   "name": "cascade3",
+   "image": "fe4b7680937b",
+   "image_id": "sha256:fe4b7680937b",
+   "mounts": [
+    "~/llm-bench/models/Nemotron-Labs-Cascade-3-30B-A3B",
+    "~/llm-bench/models/Nemotron-Labs-Cascade-3-30B-A3B-DFlash2"
+   ],
+   "weights_revision": {
+    "Nemotron-Labs-Cascade-3-30B-A3B": "23c98627bbd8895ab66fa8fc4d489e54a0999ffa",
+    "Nemotron-Labs-Cascade-3-30B-A3B-DFlash2": "4063803b21fb5099d93a05879096a7c38d7fc873"
+   }
+  }
+ ],
+ "sandbox": {
+  "image": "maluos-agent-sandbox:1",
+  "image_id": "sha256:2b848809016d"
+ },
+ "repo_commit": "a040d7668338",
+ "task_hash": "88a02764b86d",
+ "task_set_hash": "e6490a73a3a8",
+ "bench_version": "0.2.0",
+ "bench_hash": "c49fc980a485"
+}

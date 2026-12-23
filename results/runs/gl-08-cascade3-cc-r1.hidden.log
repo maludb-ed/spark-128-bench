@@ -1,0 +1,77 @@
+ok   the scratch database builds from db/0*.sql
+ok   the existing migrations db/001–020 are unchanged (the fix or feature is a new migration)
+ok   the application starts
+== the table and its guard
+FAIL a budget line is inserted by the application's role for a period and an expense account (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: INSERT INTO budgets (fiscal_period_id, account_id, amount, c... ^)
+ok   a second line for the same period and account is refused (one per pair)
+FAIL a negative amount is refused; zero is accepted (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: INSERT INTO budgets (fiscal_period_id, account_id, amount, c... ^)
+FAIL an asset account is refused in words ("income or expense") (got: 'refused, but said: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "budgets" does not exist
+LINE 1: INSERT INTO budgets (fiscal_period_id, account_id, amount, c...
+                    ^')
+FAIL a liability and an equity account are refused too (got: false)
+FAIL moving a line onto a balance-sheet account by UPDATE is refused as well (got: 'refused, but said: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "budgets" does not exist
+LINE 1: UPDATE budgets SET account_id = $1 WHERE fiscal_period_id = ...
+               ^')
+FAIL an income account takes a budget (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: INSERT INTO budgets (fiscal_period_id, account_id, amount, c... ^)
+FAIL fixture: the rest of the budget (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: INSERT INTO budgets (fiscal_period_id, account_id, amount, c... ^)
+== gl_budget_vs_actual(p_from, p_to)
+FAIL February: income first, then expenses by code; variance = actual − budget; an unbudgeted account with an actual is listed (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(date, date) does not exist LINE 1: ...code, account_type, budget, actual, variance FROM gl_budget_... ^ HINT: No function matches the given name )
+FAIL the fiscal year: budgets add up over its periods; a zero budget with no actual is still listed (6400) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(date, date) does not exist LINE 1: ...code, account_type, budget, actual, variance FROM gl_budget_... ^ HINT: No function matches the given name )
+FAIL a range that cuts into January: only periods lying wholly inside count as budget (February), the actual is the range's own (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(date, date) does not exist LINE 1: ...code, account_type, budget, actual, variance FROM gl_budget_... ^ HINT: No function matches the given name )
+FAIL a period with neither budget nor postings answers no rows (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(date, date) does not exist LINE 1: ...code, account_type, budget, actual, variance FROM gl_budget_... ^ HINT: No function matches the given name )
+FAIL the rows carry the account (id, name, type) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(unknown, unknown) does not exist LINE 1: ... code = '6100') AS id_ok, name, account_type FROM gl_budget_... ^ HINT: No function matches the given)
+FAIL the actual is the profit and loss of the range (same figures as gl_profit_and_loss) (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(unknown, unknown) does not exist LINE 1: SELECT count(*) FROM gl_budget_vs_actual('2026-01-01', '2026... ^ HINT: No function matches the given na)
+FAIL nobody (no acting member) gets no rows (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(unknown, unknown) does not exist LINE 1: SELECT count(*) FROM gl_budget_vs_actual('2026-01-01', '2026... ^ HINT: No function matches the given na)
+FAIL the records server's role may execute it and read mcp_budgets (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function "gl_budget_vs_actual(date, date)" does not exist)
+== mcp_budgets
+FAIL a line with its period and account named (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_budgets" does not exist LINE 1: ...periods WHERE name = '2026-02') AS period_ok FROM mcp_budget... ^)
+FAIL seven lines for the viewer, none for nobody; a security-barrier view (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "mcp_budgets" does not exist LINE 1: SELECT count(*) FROM mcp_budgets ^)
+== GET /budgets/ as JSON
+FAIL February: the four rows (got: [404,[]], wanted: [200,[["4100","1200.00","1500.00","300.00"],["6100","2000.00","2100.00","100.00"],["6200","300.00","0.00","-300.00"],["6300","0.00","250.00","250.00"]]])
+FAIL …each row with an integer account_id, a name and a type (got: [null,null,null], wanted: [14,"Service revenue","income"])
+FAIL totals.income 1200.00 / 1500.00 / 300.00 (got: [null,null,null], wanted: ["1200.00","1500.00","300.00"])
+FAIL totals.expense 2300.00 / 2350.00 / 50.00 (got: [null,null,null], wanted: ["2300.00","2350.00","50.00"])
+FAIL totals.net (income − expense) -1100.00 / -850.00 / 250.00 (got: [null,null,null], wanted: ["-1100.00","-850.00","250.00"])
+FAIL budgets: the period's three lines by account code, ids as integers (got: [], wanted: [["2026-02","4100","1200.00",true,true,true],["2026-02","6100","2000.00",true,true,true],["2026-02","6200","300.00",true,true,true]])
+FAIL period names the range; currency; the viewer may not write (got: [null,null,null,null], wanted: ["2026-02-01","2026-02-28","USD",false])
+FAIL a fiscal year by name (period=FY2026): five rows, net -4100.00 / -3950.00 / 150.00, all seven lines; the controller may write (got: [404,0,[null,null,null],0,null], wanted: [200,5,["-4100.00","-3950.00","150.00"],7,true])
+FAIL a period with nothing: no rows, zero totals (got: [404,null,[null,null,null]], wanted: [200,[],["0.00","0.00","0.00"]])
+FAIL an unknown period is a 422; without a session a JSON caller gets 401 (got: [404,404], wanted: [422,401])
+== POST /budgets/save.php (budget_save)
+FAIL the controller sets a budget: 200, ok, the line's id, and the row is there (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: SELECT id, amount, note FROM budgets WHERE fiscal_period_id ... ^)
+FAIL it is logged as budget.save with the period, the amount and the currency (got: [0,0,0,null,null], wanted: [0,4,28,"2150.50","USD"])
+FAIL saving the same period and account again replaces the amount on the same line (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: SELECT count(*) FROM budgets WHERE fiscal_period_id = $1 ^)
+FAIL the period may be named instead of numbered (period=2026-05); an amount of 0 is a budget (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: SELECT amount FROM budgets WHERE fiscal_period_id = $1 AND a... ^)
+FAIL the screen shows what was saved (April: 6100 budget 2200.00, no actual, variance -2200.00) (got: [404,[]], wanted: [200,[["6100","2200.00","0.00","-2200.00"]]])
+FAIL fixture: counting the lines (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: SELECT count(*) FROM budgets ^)
+FAIL "abc" is refused with a field error on amount (got: [404,false], wanted: [422,true])
+FAIL a negative amount is refused with a field error on amount (got: [404,false], wanted: [422,true])
+FAIL a missing amount is refused with a field error on amount (got: [404,false], wanted: [422,true])
+FAIL an unknown period is refused with a field error on period (got: [404,false], wanted: [422,true])
+FAIL a missing account is refused with a field error on account (got: [404,false], wanted: [422,true])
+FAIL a bank account is refused (422) in the database's words (got: [404,false], wanted: [422,true])
+FAIL the bookkeeper (no periods.manage) is refused with 403; the viewer too (got: [404,404], wanted: [403,403])
+FAIL a GET is not an action (405) and a POST without the CSRF token is refused (got: [404,true], wanted: [405,true])
+FAIL none of the refusals wrote a line (threw: SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "budgets" does not exist LINE 1: SELECT count(*) FROM budgets ^)
+== the page
+FAIL the controller's page: #budgets-table with a row per account (#budget-row-{account_id}) showing budget, actual and variance through the money formatter (got: [404,false,0,false,false,false,false,false], wanted: [200,true,4,true,true,true,true,true])
+FAIL …a negative variance in parentheses on 6200: (300.00) (got: false, wanted: true)
+FAIL …the net row #budgets-net shows (1,100.00), (850.00) and 250.00 (got: [false,false,false], wanted: [true,true,true])
+FAIL …and the form #budget-form posts to /budgets/save.php with the CSRF token and the fields period, account, amount, note (got: [false,false,false,false,false,false,false], wanted: [true,true,true,true,true,true,true])
+FAIL the viewer sees the table but no form (got: [404,false,false], wanted: [200,true,false])
+FAIL a period with nothing shows #budgets-empty and no table (got: [404,false,false], wanted: [200,true,false])
+FAIL it is a screen of the shell: stamped data-screen="budgets" on #page-content, and the menu links to /budgets/ (got: [false,false], wanted: [true,true])
+FAIL opening the screen is logged (screen.view of budgets) (got: false, wanted: true)
+== the year-end close leaves the actuals alone
+FAIL after FY2026 is closed (its closing entry moves income and expense to retained earnings) budget vs actual for the year is unchanged (threw: SQLSTATE[42883]: Undefined function: 7 ERROR: function gl_budget_vs_actual(date, date) does not exist LINE 1: ...code, account_type, budget, actual, variance FROM gl_budget_... ^ HINT: No function matches the given name )
+DONE checks.php
+== the manifest and the registry
+ok   php bin/build_action_registry.php --check passes (the registry matches the manifest)
+ok   php bin/sync_approvals.php --check passes
+FAIL mcp/action_registry.json holds the screen `budgets` at /budgets/, built (got: [null,null], wanted: ["\/budgets\/",true])
+FAIL …and the action `budget_save` at /budgets/save.php, built, logging budget.save, for periods.manage (got: [null,null,null,null], wanted: ["\/budgets\/save.php",true,"budget.save","periods"])
+FAIL …whose required params are period, account and amount, with an optional note (got: [[],false], wanted: [["account","amount","period"],true])
+FAIL the actions that were there are still there (period_close, customer_save, invoice_issue) (got: [true,true,true,false,false], wanted: [true,true,true,true,true])
+FAIL the manifest names both in a table row (got: [false,false], wanted: [true,true])
+DONE registry.php
+6 passed, 56 failed

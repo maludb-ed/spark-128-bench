@@ -33,6 +33,8 @@ All rows: Claude Code as the harness (2.1.331 where a run record exists), a vLLM
 | Qwen4-35B-A3B NVFP4 | `xhigh` | 2 | 24/24 | 1 (1) | 7.50 | 1,266 | 1,160,079 |
 | Qwen4-35B-A3B FP8 | `xhigh` | 1 | 23/24 | 1 (0) | 8.63 | 1,322 | 1,150,021 |
 | Qwen4-35B-A3B FP8 | `xhigh` | 2 | 23/24 | 0 | 8.67 | 1,403 | 1,259,268 |
+| Nemotron Cascade-3 30B-A3B, 8-bit at load | on (no levels) | 1 | 22/24 | 9 (7) | 11.77 | 1,065 | 894,640 |
+| Nemotron Cascade-3 30B-A3B, 8-bit at load | on (no levels) | 2, cancelled after 22 tasks | 20/22 | 6 (5) | 10.66 | 1,357 | 1,010,385 |
 
 Read these limits before quoting the table:
 
@@ -40,7 +42,7 @@ Read these limits before quoting the table:
 - **Thinking levels are not equivalent across models.** Claude Code passes its effort setting to the server as the thinking level. Mistral 5 Nano does not accept `xhigh`, so it was mapped to `high`, that model's default. Qwen4 at `xhigh` is at its highest level.
 - **Flash-Next and Inkling runs 1 and 2 predate bench 0.2.0**, when a task's starting state still had a two-commit history. Inkling run 3 repeats the set on 0.2.0 and lands in the same range.
 - **Several server builds are previews or community builds** (see each `serve-*.sh` header). The Mistral 5 Nano build is not supported by its maker on this hardware.
-- **Every model now passes nearly every task,** so this task set separates models on time, not on correctness.
+- **Most models now pass nearly every task,** so this task set separates them mainly on time. Nemotron Cascade-3 is the exception: all four of its failures were tasks cut off by the time limit or the context limit.
 - **One harness, one machine, one stream.** Other harnesses (Pi, OpenCode) were used in earlier rows that are in `results/store.jsonl` but not in this table.
 
 The per-run records in `results/runs/` hold the conditions for every run: hardware, server version, image, model build, repository commit and task-set hash.
