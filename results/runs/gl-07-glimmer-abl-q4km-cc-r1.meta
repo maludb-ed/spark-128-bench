@@ -1,0 +1,2 @@
+task=gl-07 repo=maludb-os-gl model=glimmer-abl-q4km thinking=cc exit=0 seconds=264
+hidden_exit=1 hidden_summary=14 passed, 14 failed

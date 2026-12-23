@@ -21,6 +21,10 @@ All rows: Claude Code as the harness (2.1.331 where a run record exists), a vLLM
 |---|---|---|---|---|---|---|---|
 | Muse Glimmer 1.5 NVFP4 | `xhigh` | 1 | 24/24 | 0 | 1.85 | 697 | 266,356 |
 | Muse Glimmer 1.5 NVFP4 | `xhigh` | 2 | 24/24 | 0 | 1.92 | 701 | 269,922 |
+| Muse Glimmer 1.5, Meta GGUF INT4-Q4_K on llama.cpp | `xhigh` | 1 | 24/24 | 0 | 2.35 | 722 | 300,035 |
+| Muse Glimmer 1.5, Meta GGUF INT4-Q4_K on llama.cpp | `xhigh` | 2 | 22/24 | 0 | 1.97 | 673 | 247,238 |
+| Muse Glimmer 1.5 abliterated (third party), GGUF Q4_K_M on llama.cpp | `xhigh` | 1 | 23/24 | 0 | 2.29 | 617 | 268,485 |
+| Muse Glimmer 1.5 abliterated (third party), GGUF Q4_K_M on llama.cpp | `xhigh` | 2 | 24/24 | 0 | 2.01 | 605 | 248,490 |
 | Qwen3.8 Flash-Next FP4 | `xhigh` | 1 | 24/24 | 0 | 4.11 | 996 | 576,148 |
 | Qwen3.8 Flash-Next FP4 | `xhigh` | 2 | 24/24 | 0 | 3.84 | 970 | 564,583 |
 | Inkling 2 Mini NVFP4 | `xhigh` | 1 | 24/24 | 0 | 4.98 | 1,100 | 850,468 |
@@ -43,6 +47,7 @@ Read these limits before quoting the table:
 - **Flash-Next and Inkling runs 1 and 2 predate bench 0.2.0**, when a task's starting state still had a two-commit history. Inkling run 3 repeats the set on 0.2.0 and lands in the same range.
 - **Several server builds are previews or community builds** (see each `serve-*.sh` header). The Mistral 5 Nano build is not supported by its maker on this hardware.
 - **Most models now pass nearly every task,** so this task set separates them mainly on time. Nemotron Cascade-3 is the exception: all four of its failures were tasks cut off by the time limit or the context limit.
+- **The two llama.cpp rows** use `serve-glimmer-gguf.sh` (llama.cpp built from source, on the host). The abliterated build is a third party's edit that removes the model's refusals; it is here as a measurement of whether that edit changes coding results (it did not), not as a recommendation, and its use may conflict with Meta's usage policy.
 - **One harness, one machine, one stream.** Other harnesses (Pi, OpenCode) were used in earlier rows that are in `results/store.jsonl` but not in this table.
 
 The per-run records in `results/runs/` hold the conditions for every run: hardware, server version, image, model build, repository commit and task-set hash.

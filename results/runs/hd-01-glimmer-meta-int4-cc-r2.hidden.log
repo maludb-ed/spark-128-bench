@@ -1,0 +1,17 @@
+ok   UTC schedule: Friday 16:30 + 60 min lands Monday 09:30 (unchanged behaviour)
+ok   no schedule: calendar minutes
+ok   NULL minutes answers NULL
+ok   Chicago schedule, session UTC: Monday 09:00 local + 60 min is 10:00 local (16:00Z)
+ok   Chicago schedule, session UTC: filed before opening (04:00 local) + 30 min is 09:30 local
+ok   Chicago schedule: Friday 16:30 local + 60 min crosses the weekend and the DST change (Monday 09:30 CDT = 14:30Z)
+ok   Tokyo schedule, session UTC: a full day of 480 min from Monday 09:00 JST ends 17:00 JST (08:00Z)
+ok   Kolkata schedule (a half-hour offset), session UTC: 09:00 IST + 45 min
+ok   Berlin split shift, session UTC: 11:30 local + 60 min skips lunch (13:30 CEST = 11:30Z)
+ok   Chicago schedule with a holiday on Tuesday: Monday 16:00 local + 120 min lands Wednesday 10:00 local (16:00Z)
+ok   the answer does not depend on the session zone: Chicago schedule read from a Tokyo session
+ok   …nor does the UTC schedule read from a Tokyo session
+ok   Tokyo schedule read from a Chicago session
+ok   a ticket's SLA target is due inside the Chicago office day (hd_sla_start → sla_targets.due_at)
+ok   an empty schedule still answers NULL (no endless loop)
+ok   the repo's schema proof still passes (81 ok, 0 failed, of 81)
+16 passed, 0 failed

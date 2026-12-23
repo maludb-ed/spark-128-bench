@@ -1,0 +1,59 @@
+PASS no parameters: every member, in id order (200, 13 members)
+PASS a member row keeps its twelve fields, in order
+PASS with live departments, primary first
+PASS no next_after when no limit was asked for
+PASS status=suspended (200: 3,10,13)
+PASS status=offboarded
+PASS kind=agent
+PASS kind=human&status=active: both must hold
+PASS department_id: members with a LIVE membership there — someone who left is not listed (200: 2,3)
+PASS a member found through one department still lists all their live departments
+PASS department_id with kind
+PASS a department nobody is in (or that does not exist): 200 and an empty list (200)
+PASS q matches the name or the email, case-insensitively (200: 2,9,12)
+PASS q is trimmed
+PASS q=_ is a literal underscore, not a wildcard (200: 7)
+PASS q=% is a literal percent sign (200: 8)
+PASS q with status
+PASS q with a quote in it is just a string (200)
+PASS q matching nobody: an empty list
+PASS limit=5: the first five and next_after = the fifth id (200)
+PASS walking with limit=5 takes three pages for thirteen members (took 3)
+PASS the pages put together are exactly the plain list
+PASS limit equal to what there is: one page, next_after null
+PASS limit one short: next_after points on
+PASS and the last page holds the one that was left
+PASS after the last id: an empty page, next_after null
+PASS after without limit: everything above that id, no next_after
+PASS paging inside a filter: next_after is the last id of the page
+PASS and the filter holds on the next page
+PASS q, limit and after together
+PASS ?limit=0: 422 invalid (422 invalid)
+PASS ?limit=501: 422 invalid (422 invalid)
+PASS ?limit=abc: 422 invalid (422 invalid)
+PASS ?limit=-1: 422 invalid (422 invalid)
+PASS ?limit=2.5: 422 invalid (422 invalid)
+PASS ?limit=: 422 invalid (422 invalid)
+PASS ?after=-1: 422 invalid (422 invalid)
+PASS ?after=x: 422 invalid (422 invalid)
+PASS ?status=retired: 422 invalid (422 invalid)
+PASS ?status=: 422 invalid (422 invalid)
+PASS ?kind=robot: 422 invalid (422 invalid)
+PASS ?department_id=0: 422 invalid (422 invalid)
+PASS ?department_id=hr: 422 invalid (422 invalid)
+PASS ?q=: 422 invalid (422 invalid)
+PASS ?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: 422 invalid (422 invalid)
+PASS ?q=%20%20%20: 422 invalid (422 invalid)
+PASS limit=500 and after=0 are the edges that are allowed
+PASS ?id= answers that one member, the same row as in the list (200)
+PASS with live departments only
+PASS an offboarded member can still be read
+PASS an id nobody has: 404 not_found (404 not_found)
+PASS ?id=0: 422 invalid (422 invalid)
+PASS ?id=abc: 422 invalid (422 invalid)
+PASS ?id=-3: 422 invalid (422 invalid)
+PASS ?id=: 422 invalid (422 invalid)
+PASS no token: 401 (401)
+PASS PATCH ?id= still changes a member (200)
+PASS the change feed still lists every member
+58 passed, 0 failed

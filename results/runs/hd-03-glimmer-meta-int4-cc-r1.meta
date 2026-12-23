@@ -1,0 +1,2 @@
+task=hd-03 repo=maludb-os-helpdesk model=glimmer-meta-int4 thinking=cc exit=0 seconds=81
+hidden_exit=0 hidden_summary=19 passed, 0 failed

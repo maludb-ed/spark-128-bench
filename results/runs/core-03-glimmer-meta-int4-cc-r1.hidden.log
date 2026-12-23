@@ -1,0 +1,24 @@
+PASS a site both applications serve: the read goes through (200 )
+PASS the provider is handed its OWN scope id for the site (got 2, wanted 2)
+PASS the arguments and the consumer's key reach the provider
+PASS Market, while both serve it: 200 (200)
+PASS after the provider stopped serving Market: 403 not_at_location (403 not_at_location)
+PASS and the provider is not called at all
+PASS the refusal is in the activity log as not_at_location (got not_at_location)
+PASS after the consumer stopped serving Station: 403 not_at_location (403 not_at_location)
+PASS and the provider is not called
+PASS after both stopped serving Airport: 403 not_at_location (403 not_at_location)
+PASS the provider serves Market again: the read goes through (200 )
+PASS the provider is handed its LIVE scope id (9), not the removed one (4) — got 9
+PASS the consumer serves Station again: 200 with the provider's scope (200 )
+PASS Help Desk left Harbour: refused (403 not_at_location)
+PASS Projects, which still serves Harbour, reads on (200 )
+PASS a site neither serves: 403 not_at_location (403 not_at_location)
+PASS a site only the provider serves: 403 not_at_location (403 not_at_location)
+PASS a per-site tool with no location_id: 422 invalid (422 invalid)
+PASS a tool that is not per site needs no site and gets no scope_id (200 )
+PASS a scope_id the consumer sends is replaced by the kernel's
+PASS no approved connection: 403 no_connection (403 no_connection)
+PASS a tool that is not shared: 403 not_shared (403 not_shared)
+PASS no token: 401 (401)
+23 passed, 0 failed

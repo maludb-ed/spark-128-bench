@@ -1,0 +1,48 @@
+{
+ "label": "gl-05-glimmer-abl-q4km-cc-r2",
+ "task": "gl-05",
+ "repo": "maludb-os-gl",
+ "model": "glimmer-abl-q4km",
+ "thinking": "cc",
+ "harness": "claude",
+ "harness_version": "2.1.331 (Claude Code)",
+ "run": 2,
+ "started": "2026-12-23T14:36:55-0600",
+ "time_limit_seconds": 2400,
+ "pattern": "A",
+ "concurrency": 1,
+ "starting_state": "snapshot",
+ "hardware": {
+  "id": "nvidia-dgx-spark",
+  "product": "NVIDIA_DGX_Spark",
+  "arch": "aarch64",
+  "cpu": [
+   "Cortex-A725",
+   "Cortex-X925"
+  ],
+  "cores": 20,
+  "memory_gib": 122,
+  "gpu": [
+   "NVIDIA GB10, 580.178.04, [N/A]"
+  ],
+  "kernel": "7.0.0-1025-nvidia"
+ },
+ "server": {
+  "endpoint": "http://127.0.0.1:8008",
+  "kind": null,
+  "version": null,
+  "max_model_len": null,
+  "root": null
+ },
+ "model_build": "mrfakename/Muse-Glimmer-1.5-30B-abliterated-GGUF@765cb7ae Q4_K_M; llama.cpp 532f04bf CUDA sm_121, Meta DFlash-2 draft GGUF 15 tokens, reasoning effort xhigh, 2 slots unified 262144 context",
+ "containers": [],
+ "sandbox": {
+  "image": "maluos-agent-sandbox:1",
+  "image_id": "sha256:2b848809016d"
+ },
+ "repo_commit": "a040d7668338",
+ "task_hash": "0e88974214bb",
+ "task_set_hash": "e6490a73a3a8",
+ "bench_version": "0.2.0",
+ "bench_hash": "c49fc980a485"
+}
